@@ -33,6 +33,7 @@ select,input,textarea{width:100%;padding:12px;font-size:17px;border:1px solid va
 .tag{font-size:12px;padding:2px 8px;border-radius:10px;background:var(--p);color:#fff;white-space:nowrap}.tag.done{background:var(--ok)}
 table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid var(--bd);text-align:left}
 details summary{cursor:pointer;color:var(--p);font-weight:600}
+.seg{display:flex;gap:8px;flex-wrap:wrap}.seg button{flex:1;padding:12px 8px;border:1px solid var(--p);background:none;color:var(--p);border-radius:8px;font-size:15px;font-weight:600;cursor:pointer}.seg button.on{background:var(--p);color:#fff}
 #big{position:fixed;inset:0;z-index:99;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;cursor:pointer}
 #big .a{font-size:7vmin;font-weight:700}#big .t{font-size:24vmin;font-weight:900;line-height:1.05;margin:3vmin 0;color:#ffd54f}#big .s{font-size:6vmin;opacity:.9}#big small{position:absolute;bottom:5vmin;font-size:3.5vmin;opacity:.6}
 </style>
@@ -45,13 +46,13 @@ details summary{cursor:pointer;color:var(--p);font-weight:600}
 </div>
 <script>
 const mkBus=()=>({driver:"",deps:Array.from({length:6},()=>({t:"",s1:"",s2:""}))});
-const DEF={between:15,back:15,tot1:60,tot2:90,dest:"Golf,Indianapolis,Hunaudières",me:0,buses:[0,1,2,3].map(mkBus)};
-DEF.buses[0].deps[0]={t:"09:00",s1:"Indianapolis",s2:"Hunaudières"};DEF.buses[0].deps[1]={t:"10:30",s1:"Golf",s2:""};
+const DEF={between:15,back:15,tot1:60,tot2:90,dest:"Golf,Indianapolis,Hunaudières",driver:"",deps:[]};
+
 let tab="home",trips=[],S=JSON.parse(JSON.stringify(DEF));
 try{trips=JSON.parse(localStorage.getItem("cgo_trips3")||"[]")}catch(e){}
 try{const s=JSON.parse(localStorage.getItem("cgo_set3")||"null");if(s)S={...S,...s}}catch(e){}
-function norm(){if(!Array.isArray(S.buses)||S.buses.length!==4)S.buses=JSON.parse(JSON.stringify(DEF.buses));
-  S.buses.forEach(b=>{b.deps=(b.deps||[]).slice(0,6);while(b.deps.length<6)b.deps.push({t:"",s1:"",s2:""})});if(!(S.me>=0&&S.me<4))S.me=0}
+function norm(){if(!Array.isArray(S.deps))S.deps=[];S.deps=S.deps.filter(d=>d&&typeof d==="object");S.deps.forEach(d=>{if(d.k!==2)d.k=1});delete S.buses;delete S.me}
+
 norm();
 const save=()=>{try{localStorage.setItem("cgo_trips3",JSON.stringify(trips));localStorage.setItem("cgo_set3",JSON.stringify(S))}catch(e){}};
 const p2=n=>String(n).padStart(2,"0");
@@ -62,12 +63,12 @@ const toMin=t=>{const [h,m]=t.split(":").map(Number);return h*60+m};
 const nowMin=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()};
 const today=()=>new Date().toLocaleDateString("fr-FR");
 const dests=()=>S.dest.split(",").map(x=>x.trim()).filter(Boolean);
-const spotsOf=d=>[d.s1,d.s2].filter(Boolean);
+const spotsOf=d=>d.k===2?[d.s1,d.s2].filter(Boolean):[d.s1].filter(Boolean);
 const stepsOf=t=>t.type===1?["dep","arr1","dep1","arrC"]:["dep","arr1","dep1","arr2","dep2","arrC"];
 const label=(t,k)=>({dep:"Départ de CGO",arr1:"Arrivée "+t.spots[0],dep1:"Départ de "+t.spots[0],arr2:"Arrivée "+(t.spots[1]||""),dep2:"Départ de "+(t.spots[1]||""),arrC:"Arrivée à CGO"})[k];
-const active=()=>trips.find(t=>t.bus===S.me&&t.ev.arrC==null);
-const busName=i=>"Minibus "+(i+1)+(S.buses[i]&&S.buses[i].driver?" – "+S.buses[i].driver:"");
-function totalFor(bus,i){const d=bus.deps[i],nx=bus.deps.slice(i+1).find(x=>x.t);
+const active=()=>trips.find(t=>t.ev.arrC==null);
+const who=t=>"Navette"+(t.n!=null?" n°"+t.n:"")+(t.driver?" – "+t.driver:"");
+function totalFor(d){const nx=S.deps.filter(x=>x!==d&&x.t&&d.t&&toMin(x.t)>toMin(d.t)).sort((a,b)=>a.t.localeCompare(b.t))[0];
   if(nx&&d.t&&toMin(nx.t)>toMin(d.t))return toMin(nx.t)-toMin(d.t);return spotsOf(d).length===2?S.tot2:S.tot1}
 
 function record(t,k,m){
@@ -96,7 +97,7 @@ function activeHTML(t){
   const lastArr=ks.slice(0,n).reverse().find(k=>k==="arr1"||k==="arr2");
   const atSpot=(next==="dep1"||next==="dep2");
   const tgt=next==="dep1"?t.plan.dep1:next==="dep2"?t.plan.dep2:null;
-  return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><h2>${busName(t.bus)}<br>Navette ${t.idx+1} · ${t.slot} · ${t.spots.join(" + ")}</h2><span class="tag">En cours</span></div>
+  return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><h2>${who(t)}<br>${t.slot} · ${t.spots.join(" + ")}</h2><span class="tag">En cours</span></div>
    <ul class="tl">${rows}</ul>
    ${atSpot&&tgt!=null?`<div class="cd" id="cd" data-t="${tgt}"></div>`:""}
    <button class="btn" data-step="${next}">${label(t,next)}</button>
@@ -110,23 +111,23 @@ function activeHTML(t){
 function homeHTML(){
   const t=active();
   if(t)return activeHTML(t);
-  const bus=S.buses[S.me];
-  const rows=bus.deps.map((d,i)=>{
-    const sp=spotsOf(d);if(!d.t||!sp.length)return"";
-    const fin=trips.find(x=>x.bus===S.me&&x.idx===i&&x.day===today()&&x.ev.arrC!=null);
-    const tot=totalFor(bus,i),need=S.between*sp.length+S.back+5*sp.length;
-    return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h2>Navette ${i+1} · ${d.t}</h2><span class="tag ${fin?"done":""}">${fin?"Terminée":sp.length+" spot"+(sp.length>1?"s":"")}</span></div>
+  
+  const rows=[...S.deps].sort((a,b)=>(a.t||"99").localeCompare(b.t||"99")).map(d=>{
+    const sp=spotsOf(d);if(!d.t||sp.length!==d.k)return"";
+    const fin=trips.find(x=>x.n===d.n&&x.slot===d.t&&x.day===today()&&x.ev.arrC!=null);
+    const tot=totalFor(d),need=S.between*sp.length+S.back+5*sp.length;
+    return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h2>Navette ${d.n} · ${d.t}</h2><span class="tag ${fin?"done":""}">${fin?"Terminée":sp.length+" spot"+(sp.length>1?"s":"")}</span></div>
     <div>${sp.join(" + ")}</div><div class="mut">Durée prévue : ${tot} min</div>
     ${tot<need?`<p class="warn">⚠ Intervalle court pour ce trajet (minimum conseillé ${need} min).</p>`:""}
-    ${fin?"":`<div class="row"><button class="btn" data-launch="${i}">Prêt pour le départ</button></div>`}</div>`}).join("");
+    ${fin?"":`<div class="row"><button class="btn" data-launch="${S.deps.indexOf(d)}">Prêt pour le départ</button></div>`}</div>`}).join("");
   return `<p style="font-size:24px;margin:0 0 14px">Bienvenue !<br>Prêt à démarrer ta navette ?</p>
-  <label>Minibus</label><select id="me">${S.buses.map((b,i)=>`<option value="${i}" ${i===S.me?"selected":""}>${busName(i)}</option>`).join("")}</select>
-  <div style="height:12px"></div>${rows||`<p class="mut">Aucun départ programmé pour ce minibus. Voir l'onglet Réglages.</p>`}`;
+  ${S.driver?`<p class="mut">Conducteur : ${S.driver}</p>`:""}
+  ${rows||`<p class="mut">Aucun départ programmé. Ajoutez vos départs dans l'onglet Réglages.</p>`}`;
 }
 function listHTML(){
   if(!trips.length)return `<p class="mut">Aucune navette.</p>`;
   return trips.map(t=>{const ks=stepsOf(t),fin=t.ev.arrC!=null,late=fin&&t.end!=null?t.ev.arrC-t.end:null;
-   return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><h2>${busName(t.bus)}<br>${t.slot} · ${t.spots.join(" + ")}</h2><span class="tag ${fin?"done":""}">${fin?"Terminée":"En cours"}</span></div>
+   return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><h2>${who(t)}<br>${t.slot} · ${t.spots.join(" + ")}</h2><span class="tag ${fin?"done":""}">${fin?"Terminée":"En cours"}</span></div>
    <div class="mut">${t.day}</div><ul class="tl">${ks.map(k=>`<li class="${t.ev[k]!=null?"done":"todo"}"><time>${fmt(t.ev[k])}</time><div>${label(t,k)}</div></li>`).join("")}</ul>
    ${late!=null?`<p class="${late>0?"warn":"mut"}">${late>0?late+" min de retard":late<0?-late+" min d'avance":"Pile à l'heure"} sur l'arrivée prévue (${fmt(t.end)})</p>`:""}
    <button class="btn sec" data-del="${t.id}">Supprimer</button></div>`}).join("");
@@ -134,25 +135,29 @@ function listHTML(){
 function recapHTML(){
   const n=trips.length;if(!n)return `<p class="mut">Rien à récapituler.</p>`;
   const fin=trips.filter(t=>t.ev.arrC!=null),c={},b={};
-  trips.forEach(t=>{t.spots.forEach(d=>c[d]=(c[d]||0)+1);b[t.bus]=(b[t.bus]||0)+1});
+  trips.forEach(t=>t.spots.forEach(d=>c[d]=(c[d]||0)+1));
   const avg=fin.length?Math.round(fin.reduce((a,t)=>a+t.ev.arrC-t.ev.dep,0)/fin.length):null;
   return `<div class="card"><h2>Total</h2><table><tr><td>Navettes</td><td><b>${n}</b></td></tr><tr><td>Terminées</td><td><b>${fin.length}</b></td></tr><tr><td>Durée moyenne</td><td><b>${avg!=null?avg+" min":"—"}</b></td></tr></table></div>
-  <div class="card"><h2>Par minibus</h2><table>${Object.entries(b).map(([i,v])=>`<tr><td>${busName(+i)}</td><td><b>${v}</b></td></tr>`).join("")}</table></div>
+  
   <div class="card"><h2>Par destination</h2><table>${Object.entries(c).map(([d,v])=>`<tr><td>${d}</td><td><b>${v}</b></td></tr>`).join("")}</table></div>`;
 }
 function setHTML(){
-  const opt=(v,blank,ex)=>`<option value="">${blank}</option>`+dests().filter(x=>x!==ex).map(x=>`<option ${x===v?"selected":""}>${x}</option>`).join("");
+  const segs=(i,f,v)=>`<div class="seg">${dests().map(x=>`<button data-i="${i}" data-s="${f}" data-v="${x}" class="${v===x?"on":""}">${x}</button>`).join("")}</div>`;
   const cfg=JSON.stringify({...S,me:undefined});
   return `<div class="card"><h2>Trajets</h2>
    ${[["between","Trajet CGO → spot et spot → spot (min)"],["back","Trajet spot → CGO (min)"],["tot1","Durée de la dernière navette, 1 spot (min)"],["tot2","Durée de la dernière navette, 2 spots (min)"]].map(([k,l])=>`<label>${l}</label><input type="number" data-set="${k}" value="${S[k]}">`).join("")}
    <p class="mut">La durée d'une navette = intervalle avec le départ suivant. Les deux dernières valeurs ne servent que pour la dernière navette de la journée.</p>
    <label>Destinations (séparées par des virgules)</label><input data-sets="dest" value="${S.dest}"></div>
-  ${S.buses.map((b,i)=>`<details class="card" ${i===S.me?"open":""}><summary>Minibus ${i+1}${b.driver?" – "+b.driver:""}</summary>
-   <label>Nom du conducteur</label><input data-bd="${i}" value="${b.driver}">
-   ${b.deps.map((d,j)=>`<div style="margin-top:14px"><b>Navette ${j+1}</b> – départ
-    <input type="time" data-b="${i}" data-d="${j}" data-f="t" value="${d.t}">
-    <div class="row"><select data-b="${i}" data-d="${j}" data-f="s1">${opt(d.s1,"Spot 1")}</select><select data-b="${i}" data-d="${j}" data-f="s2">${opt(d.s2,"Spot 2 (option)",d.s1)}</select></div></div>`).join("")}
-  </details>`).join("")}
+  <div class="card"><h2>Mes départs</h2>
+   <label>Nom du conducteur</label><input data-driver="1" value="${S.driver}">
+   ${S.deps.map((d,i)=>`<div class="card" style="margin-top:14px;background:var(--bg)">
+    <div style="display:flex;justify-content:space-between;align-items:center"><b>Départ ${i+1}</b><button class="btn sec" style="width:auto" data-rm="${i}">Supprimer</button></div>
+    <label>Navette n°</label><input type="number" data-i="${i}" data-f="n" value="${d.n}">
+    <label>Heure de départ</label><input type="time" data-i="${i}" data-f="t" value="${d.t}">
+    <label>Nombre de spots</label><div class="seg">${[1,2].map(k=>`<button data-i="${i}" data-k="${k}" class="${d.k===k?"on":""}">${k}</button>`).join("")}</div>
+    <label>${d.k===2?"Spot 1":"Destination"}</label>${segs(i,"s1",d.s1)}
+    ${d.k===2?`<label>Spot 2</label>${segs(i,"s2",d.s2)}`:""}</div>`).join("")}
+   <div style="height:12px"></div><button class="btn" data-add="1">+ Ajouter un départ</button></div>
   <div class="card"><h2>Configuration</h2><p class="mut">Copiez ce texte pour le coller sur un autre téléphone, puis appuyez sur « Appliquer ».</p>
    <textarea id="cfg" rows="4">${cfg}</textarea>
    <div class="row"><button class="btn sec" data-cfg="apply">Appliquer</button><button class="btn sec" data-cfg="reset">Effacer l'historique</button></div></div>`;
@@ -182,8 +187,12 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.
 const M=document.getElementById("main");
 M.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;
-  if(b.dataset.launch){const bus=S.buses[S.me],i=+b.dataset.launch,d=bus.deps[i],sp=spotsOf(d);
-    trips.unshift({id:Date.now(),day:today(),bus:S.me,idx:i,slot:d.t,type:sp.length,spots:sp,total:totalFor(bus,i),ev:{},plan:{},end:null});save();render();return}
+  if(b.dataset.add){const last=S.deps[S.deps.length-1];S.deps.push({n:last?(+last.n||0)+1:1,t:"",k:1,s1:"",s2:""});save();render();return}
+  if(b.dataset.rm!=null){S.deps.splice(+b.dataset.rm,1);save();render();return}
+  if(b.dataset.k){const d=S.deps[+b.dataset.i];d.k=+b.dataset.k;if(d.k===1)d.s2="";save();render();return}
+  if(b.dataset.s){const d=S.deps[+b.dataset.i],f=b.dataset.s,v=b.dataset.v;d[f]=d[f]===v?"":v;if(v&&f==="s1"&&d.s2===v)d.s2="";if(v&&f==="s2"&&d.s1===v)d.s1="";save();render();return}
+  if(b.dataset.launch){const d=S.deps[+b.dataset.launch],sp=spotsOf(d);
+    trips.unshift({id:Date.now(),day:today(),n:d.n,driver:S.driver,slot:d.t,type:sp.length,spots:sp,total:totalFor(d),ev:{},plan:{},end:null});save();render();return}
   if(b.dataset.step){const t=active(),w=document.getElementById("when").value;record(t,b.dataset.step,w?toMin(w):nowMin());save();render();return}
   if(b.dataset.big){const [sp,pm]=b.dataset.big.split("|");showBig(decodeURIComponent(sp),+pm);return}
   if(b.dataset.undo){const t=active(),k=stepsOf(t).filter(x=>t.ev[x]!=null).pop();
@@ -194,12 +203,12 @@ M.addEventListener("click",e=>{
 });
 M.addEventListener("change",e=>{
   const x=e.target;
-  if(x.id==="me"){S.me=+x.value;save();render()}
+  
   if(x.dataset.set){S[x.dataset.set]=Math.max(0,+x.value||0);save()}
   if(x.dataset.sets){S[x.dataset.sets]=x.value;save();render()}
-  if(x.dataset.bd!=null){S.buses[+x.dataset.bd].driver=x.value.trim();save()}
-  if(x.dataset.f){const d=S.buses[+x.dataset.b].deps[+x.dataset.d];d[x.dataset.f]=x.value;
-    if(x.dataset.f==="s1"&&d.s2===x.value)d.s2="";save();if(x.dataset.f!=="t")render()}
+  if(x.dataset.driver){S.driver=x.value.trim();save()}
+  if(x.dataset.f){const d=S.deps[+x.dataset.i];d[x.dataset.f]=x.dataset.f==="n"?(+x.value||1):x.value;save()}
+    
   if(x.dataset.plan&&x.value){const t=active();t.plan[x.dataset.plan]=toMin(x.value);save();render()}
 });
 render();
