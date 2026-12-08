@@ -46,12 +46,12 @@ details summary{cursor:pointer;color:var(--p);font-weight:600}
 </div>
 <script>
 const mkBus=()=>({driver:"",deps:Array.from({length:6},()=>({t:"",s1:"",s2:""}))});
-const DEF={between:15,back:15,tot1:60,tot2:90,dest:"Mulsanne,Indianapolis,Hunaudières",driver:"",deps:[]};
+const DEF={between:15,back:15,tot1:60,tot2:90,dest:"Indianapolis,Hunaudières,Mulsanne",driver:"",deps:[]};
 
 let tab="home",trips=[],S=JSON.parse(JSON.stringify(DEF));
 try{trips=JSON.parse(localStorage.getItem("cgo_trips3")||"[]")}catch(e){}
 try{const s=JSON.parse(localStorage.getItem("cgo_set3")||"null");if(s)S={...S,...s}}catch(e){}
-function norm(){if(!Array.isArray(S.deps))S.deps=[];S.deps=S.deps.filter(d=>d&&typeof d==="object");S.deps.forEach(d=>{if(d.k!==2)d.k=1});delete S.buses;delete S.me;S.dest=String(S.dest).replace(/\bGolf\b/g,"Mulsanne");S.deps.forEach(d=>{if(d.s1==="Golf")d.s1="Mulsanne";if(d.s2==="Golf")d.s2="Mulsanne"})}
+function norm(){if(!Array.isArray(S.deps))S.deps=[];S.deps=S.deps.filter(d=>d&&typeof d==="object");S.deps.forEach(d=>{if(d.k!==2)d.k=1});delete S.buses;delete S.me;S.dest=String(S.dest).replace(/\bGolf\b/g,"Mulsanne");if(S.dest==="Mulsanne,Indianapolis,Hunaudières")S.dest="Indianapolis,Hunaudières,Mulsanne";S.deps.forEach(d=>{if(d.s1==="Golf")d.s1="Mulsanne";if(d.s2==="Golf")d.s2="Mulsanne"})}
 
 norm();
 const save=()=>{try{localStorage.setItem("cgo_trips3",JSON.stringify(trips));localStorage.setItem("cgo_set3",JSON.stringify(S))}catch(e){}};
@@ -163,9 +163,9 @@ function setHTML(){
     <label>${d.k===2?"Spot 1":"Destination"}</label>${segs(i,"s1",d.s1)}
     ${d.k===2?`<label>Spot 2</label>${segs(i,"s2",d.s2)}`:""}</div>`).join("")}
    <div style="height:12px"></div><button class="btn" data-add="1">+ Ajouter un départ</button></div>
-  <div class="card"><h2>Configuration</h2><p class="mut">Copiez ce texte pour le coller sur un autre téléphone, puis appuyez sur « Appliquer ».</p>
-   <textarea id="cfg" rows="4">${cfg}</textarea>
-   <div class="row"><button class="btn sec" data-cfg="apply">Appliquer</button><button class="btn sec" data-cfg="reset">Effacer l'historique</button></div></div>`;
+  <div class="card"><h2>Historique</h2>
+   
+   <div class="row"><button class="btn sec" data-cfg="reset">Effacer l'historique des navettes</button></div></div>`;
 }
 function render(){
   document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===tab));
