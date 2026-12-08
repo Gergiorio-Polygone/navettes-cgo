@@ -27,6 +27,7 @@ select,input,textarea{width:100%;padding:12px;font-size:17px;border:1px solid va
 .btn{background:var(--p);color:#fff;border:0;border-radius:8px;padding:14px 16px;font-size:17px;font-weight:700;cursor:pointer;width:100%}
 .btn.sec{background:none;color:var(--p);border:1px solid var(--p);font-size:14px;padding:10px;font-weight:600}
 .btn:disabled{opacity:.45}
+#al{position:fixed;top:0;left:0;right:0;z-index:98;background:#c62828;color:#fff;padding:18px;padding-top:calc(18px + env(safe-area-inset-top,0px));font-size:22px;font-weight:700;text-align:center;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.4)}
 .btn.wa{display:block;text-align:center;text-decoration:none;background:#25d366;color:#fff;margin-top:8px}
 .row{display:flex;gap:8px;margin-top:10px}.row>*{flex:1}
 .tl{list-style:none;padding:0;margin:8px 0}
@@ -51,7 +52,7 @@ details summary{cursor:pointer;color:var(--p);font-weight:600}
 </div>
 <script>
 const mkBus=()=>({driver:"",deps:Array.from({length:6},()=>({t:"",s1:"",s2:""}))});
-const DEF={between:15,back:15,tot1:60,tot2:90,dest:"Indianapolis,Hunaudières,Mulsanne",driver:"",deps:[]};
+const DEF={between:15,back:15,tot1:60,tot2:90,dest:"Indianapolis,Hunaudières,Mulsanne",driver:"",alertMin:5,deps:[]};
 
 let tab="home",trips=[],S=JSON.parse(JSON.stringify(DEF));
 try{trips=JSON.parse(localStorage.getItem("cgo_trips3")||"[]")}catch(e){}
@@ -98,6 +99,39 @@ function waRecap(t){return "🚌 "+who(t)+" ("+t.slot+") – "+t.spots.join(" + 
 const waBtn=(t,k)=>`<a class="btn wa" href="${waLink(waMsg(t,k))}" target="_blank" rel="noopener">Envoyer sur WhatsApp (${label(t,k)})</a>`;
 function lastCard(){const l=trips[0];
   return l&&l.ev.arrC!=null&&l.day===today()?`<div class="card"><h2>Dernière navette terminée</h2><div class="mut">${who(l)} · ${l.slot} · ${l.spots.join(" + ")}</div>${waBtn(l,"arrC")}</div>`:""}
+const alerted=new Set();let ac=null,awake=null,awakeBusy=false;
+document.addEventListener("pointerdown",()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}});
+function beep(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();[0,.35,.7].forEach(t=>{const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+t;o.frequency.value=880;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.4,s);g.gain.exponentialRampToValueAtTime(.001,s+.25);o.start(s);o.stop(s+.3)})}catch(e){}}
+function askNotif(){try{if("Notification" in window&&Notification.permission==="default")Notification.requestPermission()}catch(e){}}
+function alertNow(title,body){
+  const old=document.getElementById("al");if(old)old.remove();
+  const a=document.createElement("div");a.id="al";
+  a.innerHTML=`⏰ ${title}<br><span style="font-size:16px;font-weight:400">${body}</span><br><small style="font-weight:400;opacity:.8">Appuyer pour fermer</small>`;
+  a.onclick=()=>a.remove();document.body.appendChild(a);setTimeout(()=>a.remove(),120000);
+  beep();try{navigator.vibrate&&navigator.vibrate([500,200,500,200,500])}catch(e){}
+  try{if(document.hidden&&"Notification" in window&&Notification.permission==="granted"){const o={body,tag:"cgo-alert",vibrate:[300,100,300],requireInteraction:true};
+    if(navigator.serviceWorker&&navigator.serviceWorker.controller)navigator.serviceWorker.ready.then(r=>r.showNotification("⏰ "+title,o));else new Notification("⏰ "+title,o)}}catch(e){}
+}
+function fire(key,diff,title,body){
+  if(diff<=0||diff>S.alertMin||alerted.has(key))return;
+  alerted.add(key);alertNow(title+" dans "+Math.ceil(diff)+" min",body);
+}
+function checkAlerts(){
+  if(!(S.alertMin>0))return;
+  const d=new Date(),now=d.getHours()*60+d.getMinutes()+d.getSeconds()/60,t=active();
+  if(t){const ks=stepsOf(t),nx=ks[ks.filter(k=>t.ev[k]!=null).length];
+    const tg=nx==="dep1"?t.plan.dep1:nx==="dep2"?t.plan.dep2:null;
+    if(tg!=null)fire(t.id+":"+nx+":"+tg,tg-now,"Départ du spot",t.spots[nx==="dep1"?0:1]+" – départ prévu à "+fmt(tg));
+  }else S.deps.forEach(x=>{
+    if(!x.t)return;const sp=spotsOf(x);if(sp.length!==x.k)return;
+    if(trips.find(y=>y.n===x.n&&y.slot===x.t&&y.day===today()&&y.ev.arrC!=null))return;
+    fire("cgo:"+today()+x.t,toMin(x.t)-now,"Navette n°"+x.n+" – départ de CGO","Départ prévu à "+x.t+" · "+sp.join(" + "));
+  });
+}
+function syncAwake(){try{if(!navigator.wakeLock)return;
+  if(active()){if(!awake&&!awakeBusy){awakeBusy=true;navigator.wakeLock.request("screen").then(l=>{awake=l;awakeBusy=false;l.addEventListener("release",()=>{awake=null})}).catch(()=>{awakeBusy=false})}}
+  else if(awake){awake.release().catch(()=>{});awake=null}}catch(e){}}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncAwake()});
 function replan(t){
   if(t.ev.arr1!=null&&t.ev.dep1==null){if(t.type===1)t.plan.dep1=t.end-S.back;else{const budget=t.end-t.ev.arr1-S.between-S.back;t.plan.dur1=Math.ceil(budget/2);t.plan.dep1=t.ev.arr1+t.plan.dur1}}
   if(t.ev.arr2!=null&&t.ev.dep2==null)t.plan.dep2=t.end-S.back;
@@ -171,7 +205,7 @@ function setHTML(){
   const segs=(i,f,v)=>`<div class="seg">${dests().map(x=>`<button data-i="${i}" data-s="${f}" data-v="${x}" class="${v===x?"on":""}">${x}</button>`).join("")}</div>`;
   const cfg=JSON.stringify({...S,me:undefined});
   return `<div class="card"><h2>Trajets</h2>
-   ${[["between","Trajet CGO → spot et spot → spot (min)"],["back","Trajet spot → CGO (min)"],["tot1","Durée de la dernière navette, 1 spot (min)"],["tot2","Durée de la dernière navette, 2 spots (min)"]].map(([k,l])=>`<label>${l}</label><input type="number" data-set="${k}" value="${S[k]}">`).join("")}
+   ${[["between","Trajet CGO → spot et spot → spot (min)"],["back","Trajet spot → CGO (min)"],["tot1","Durée de la dernière navette, 1 spot (min)"],["tot2","Durée de la dernière navette, 2 spots (min)"],["alertMin","Alerte avant chaque départ (min, 0 = désactivée)"]].map(([k,l])=>`<label>${l}</label><input type="number" data-set="${k}" value="${S[k]}">`).join("")}
    <p class="mut">La durée d'une navette = intervalle avec le départ suivant. Les deux dernières valeurs ne servent que pour la dernière navette de la journée.</p>
    <label>Destinations (séparées par des virgules)</label><input data-sets="dest" value="${S.dest}"></div>
   <div class="card"><h2>Mes départs</h2>
@@ -191,9 +225,9 @@ function setHTML(){
 function render(){
   document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===tab));
   document.getElementById("title").textContent={home:"Accueil",list:"Gestion Navettes",recap:"Récap",set:"Réglages"}[tab];
-  document.getElementById("main").innerHTML={home:homeHTML,list:listHTML,recap:recapHTML,set:setHTML}[tab]();tick();
+  document.getElementById("main").innerHTML={home:homeHTML,list:listHTML,recap:recapHTML,set:setHTML}[tab]();tick();syncAwake();
 }
-function tick(){
+function tick(){checkAlerts();
   const c=document.getElementById("cd");if(!c)return;
   const d=new Date(),now=d.getHours()*60+d.getMinutes()+d.getSeconds()/60,diff=+c.dataset.t-now;
   const a=Math.abs(diff),mm=Math.floor(a),ss=Math.floor((a-mm)*60);
@@ -217,7 +251,7 @@ M.addEventListener("click",e=>{
   if(b.dataset.rm!=null){S.deps.splice(+b.dataset.rm,1);save();render();return}
   if(b.dataset.k){const d=S.deps[+b.dataset.i];d.k=+b.dataset.k;if(d.k===1)d.s2="";save();render();return}
   if(b.dataset.s){const d=S.deps[+b.dataset.i],f=b.dataset.s,v=b.dataset.v;d[f]=d[f]===v?"":v;if(v&&f==="s1"&&d.s2===v)d.s2="";if(v&&f==="s2"&&d.s1===v)d.s1="";save();render();return}
-  if(b.dataset.launch){const d=S.deps[+b.dataset.launch],sp=spotsOf(d);
+  if(b.dataset.launch){askNotif();const d=S.deps[+b.dataset.launch],sp=spotsOf(d);
     trips.unshift({id:Date.now(),day:today(),n:d.n,driver:S.driver,slot:d.t,type:sp.length,spots:sp,total:totalFor(d),ev:{},plan:{},end:null});save();render();return}
   if(b.dataset.step){const t=active(),w=document.getElementById("when").value;record(t,b.dataset.step,w?toMin(w):nowMin());save();render();return}
   if(b.dataset.big){const [sp,pm]=b.dataset.big.split("|");showBig(decodeURIComponent(sp),+pm);return}
