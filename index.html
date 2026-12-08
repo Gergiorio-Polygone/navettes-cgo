@@ -23,6 +23,7 @@ select,input,textarea{width:100%;padding:12px;font-size:17px;border:1px solid va
 .btn{background:var(--p);color:#fff;border:0;border-radius:8px;padding:14px 16px;font-size:17px;font-weight:700;cursor:pointer;width:100%}
 .btn.sec{background:none;color:var(--p);border:1px solid var(--p);font-size:14px;padding:10px;font-weight:600}
 .btn:disabled{opacity:.45}
+.btn.wa{display:block;text-align:center;text-decoration:none;background:#25d366;color:#fff;margin-top:8px}
 .row{display:flex;gap:8px;margin-top:10px}.row>*{flex:1}
 .tl{list-style:none;padding:0;margin:8px 0}
 .tl li{display:flex;gap:12px;padding:7px 0;border-bottom:1px dashed var(--bd)}
@@ -80,6 +81,19 @@ function record(t,k,m){
   }
   if(k==="arr2")t.plan.dep2=t.end-S.back;
 }
+const waLink=m=>"https://wa.me/?text="+encodeURIComponent(m);
+function waMsg(t,k){
+  const sp=(k==="arr1"||k==="dep1")?t.spots[0]:t.spots[1],at=fmt(t.ev[k]);let s;
+  if(k==="dep")s=`Départ de CGO à ${at}. Retour CGO prévu à ${fmt(t.end)}.`;
+  else if(k==="arr1"||k==="arr2")s=`Arrivée ${sp} à ${at}. Départ prévu du spot à ${fmt(k==="arr1"?t.plan.dep1:t.plan.dep2)}.`;
+  else if(k==="dep1"||k==="dep2"){const nx=(k==="dep1"&&t.type===2)?`Arrivée prévue ${t.spots[1]} vers ${fmt(t.ev.dep1+S.between)}.`:`Arrivée CGO prévue vers ${fmt(t.ev[k]+S.back)}.`;s=`Départ de ${sp} à ${at}. ${nx}`}
+  else{const late=t.ev.arrC-t.end;s=`Arrivée à CGO à ${at}`+(late>0?` (${late} min de retard)`:late<0?` (${-late} min d'avance)`:" (à l'heure)")+"."}
+  return "🚌 "+who(t)+" ("+t.slot+")\n"+s;
+}
+function waRecap(t){return "🚌 "+who(t)+" ("+t.slot+") – "+t.spots.join(" + ")+"\n"+stepsOf(t).filter(k=>t.ev[k]!=null).map(k=>label(t,k)+" : "+fmt(t.ev[k])).join("\n")}
+const waBtn=(t,k)=>`<a class="btn wa" href="${waLink(waMsg(t,k))}" target="_blank" rel="noopener">Envoyer sur WhatsApp (${label(t,k)})</a>`;
+function lastCard(){const l=trips[0];
+  return l&&l.ev.arrC!=null&&l.day===today()?`<div class="card"><h2>Dernière navette terminée</h2><div class="mut">${who(l)} · ${l.slot} · ${l.spots.join(" + ")}</div>${waBtn(l,"arrC")}</div>`:""}
 function replan(t){
   if(t.ev.arr1!=null&&t.ev.dep1==null){if(t.type===1)t.plan.dep1=t.end-S.back;else{const budget=t.end-t.ev.arr1-S.between-S.back;t.plan.dur1=Math.ceil(budget/2);t.plan.dep1=t.ev.arr1+t.plan.dur1}}
   if(t.ev.arr2!=null&&t.ev.dep2==null)t.plan.dep2=t.end-S.back;
@@ -98,7 +112,7 @@ function activeHTML(t){
     const done=t.ev[k]!=null;let pl=null;
     if(!done){pl=k==="dep1"?t.plan.dep1:k==="dep2"?t.plan.dep2:k==="arrC"?t.end:null}
     return `<li class="${done?"done":"todo"}"><time>${done?fmt(t.ev[k]):(pl!=null?"~"+fmt(pl):"--:--")}</time><div>${label(t,k)}${done?" ✓":""}</div></li>`}).join("");
-  const lastArr=ks.slice(0,n).reverse().find(k=>k==="arr1"||k==="arr2");
+  const lastArr=ks.slice(0,n).reverse().find(k=>k==="arr1"||k==="arr2");const lastK=n>0?ks[n-1]:null;
   const atSpot=(next==="dep1"||next==="dep2");
   const tgt=next==="dep1"?t.plan.dep1:next==="dep2"?t.plan.dep2:null;
   return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><h2>${who(t)}<br>${t.slot} · ${t.spots.join(" + ")}</h2><span class="tag">En cours</span></div>
@@ -106,6 +120,7 @@ function activeHTML(t){
    <label>Retour CGO prévu (modifiable)</label><input type="time" data-end="1" style="margin-bottom:12px" value="${fmt(t.end!=null?t.end:t.endOv!=null?t.endOv:toMin(t.slot)+t.total)}">
    ${atSpot&&tgt!=null?`<div class="cd" id="cd" data-t="${tgt}"></div>`:""}
    <button class="btn" data-step="${next}">${label(t,next)}</button>
+   ${lastK?waBtn(t,lastK):""}
    ${atSpot?msgHTML(t,lastArr):""}
    <details style="margin-top:14px"><summary>Corrections</summary>
     ${atSpot?`<label>Départ prévu (modifiable)</label><input type="time" data-plan="${next}" value="${fmt(tgt)}">`:""}
@@ -126,6 +141,7 @@ function homeHTML(){
     ${tot<need?`<p class="warn">⚠ Intervalle court pour ce trajet (minimum conseillé ${need} min).</p>`:""}
     ${fin?"":`<div class="row"><button class="btn" data-launch="${S.deps.indexOf(d)}">Prêt pour le départ</button></div>`}</div>`}).join("");
   return `<p style="font-size:24px;margin:0 0 14px">Bienvenue !<br>Prêt à démarrer ta navette ?</p>
+  ${lastCard()}
   ${S.driver?`<p class="mut">Conducteur : ${S.driver}</p>`:""}
   ${rows||`<p class="mut">Aucun départ programmé. Ajoutez vos départs dans l'onglet Réglages.</p>`}`;
 }
@@ -135,7 +151,8 @@ function listHTML(){
    return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><h2>${who(t)}<br>${t.slot} · ${t.spots.join(" + ")}</h2><span class="tag ${fin?"done":""}">${fin?"Terminée":"En cours"}</span></div>
    <div class="mut">${t.day}</div><ul class="tl">${ks.map(k=>`<li class="${t.ev[k]!=null?"done":"todo"}"><time>${fmt(t.ev[k])}</time><div>${label(t,k)}</div></li>`).join("")}</ul>
    ${late!=null?`<p class="${late>0?"warn":"mut"}">${late>0?late+" min de retard":late<0?-late+" min d'avance":"Pile à l'heure"} sur l'arrivée prévue (${fmt(t.end)})</p>`:""}
-   <button class="btn sec" data-del="${t.id}">Supprimer</button></div>`}).join("");
+   <a class="btn wa" href="${waLink(waRecap(t))}" target="_blank" rel="noopener">Envoyer le récap sur WhatsApp</a>
+   <div style="height:8px"></div><button class="btn sec" data-del="${t.id}">Supprimer</button></div>`}).join("");
 }
 function recapHTML(){
   const n=trips.length;if(!n)return `<p class="mut">Rien à récapituler.</p>`;
