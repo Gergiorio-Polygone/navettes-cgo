@@ -46,12 +46,12 @@ details summary{cursor:pointer;color:var(--p);font-weight:600}
 </div>
 <script>
 const mkBus=()=>({driver:"",deps:Array.from({length:6},()=>({t:"",s1:"",s2:""}))});
-const DEF={between:15,back:15,tot1:60,tot2:90,dest:"Golf,Indianapolis,Hunaudières",driver:"",deps:[]};
+const DEF={between:15,back:15,tot1:60,tot2:90,dest:"Mulsanne,Indianapolis,Hunaudières",driver:"",deps:[]};
 
 let tab="home",trips=[],S=JSON.parse(JSON.stringify(DEF));
 try{trips=JSON.parse(localStorage.getItem("cgo_trips3")||"[]")}catch(e){}
 try{const s=JSON.parse(localStorage.getItem("cgo_set3")||"null");if(s)S={...S,...s}}catch(e){}
-function norm(){if(!Array.isArray(S.deps))S.deps=[];S.deps=S.deps.filter(d=>d&&typeof d==="object");S.deps.forEach(d=>{if(d.k!==2)d.k=1});delete S.buses;delete S.me}
+function norm(){if(!Array.isArray(S.deps))S.deps=[];S.deps=S.deps.filter(d=>d&&typeof d==="object");S.deps.forEach(d=>{if(d.k!==2)d.k=1});delete S.buses;delete S.me;S.dest=String(S.dest).replace(/\bGolf\b/g,"Mulsanne");S.deps.forEach(d=>{if(d.s1==="Golf")d.s1="Mulsanne";if(d.s2==="Golf")d.s2="Mulsanne"})}
 
 norm();
 const save=()=>{try{localStorage.setItem("cgo_trips3",JSON.stringify(trips));localStorage.setItem("cgo_set3",JSON.stringify(S))}catch(e){}};
@@ -73,12 +73,16 @@ function totalFor(d){const nx=S.deps.filter(x=>x!==d&&x.t&&d.t&&toMin(x.t)>toMin
 
 function record(t,k,m){
   t.ev[k]=m;
-  if(k==="dep")t.end=m+t.total;
+  if(k==="dep")t.end=t.endOv!=null?t.endOv:m+t.total;
   if(k==="arr1"){
     if(t.type===1)t.plan.dep1=t.end-S.back;
     else{const budget=t.end-m-S.between-S.back;t.plan.dur1=Math.ceil(budget/2);t.plan.dep1=m+t.plan.dur1}
   }
   if(k==="arr2")t.plan.dep2=t.end-S.back;
+}
+function replan(t){
+  if(t.ev.arr1!=null&&t.ev.dep1==null){if(t.type===1)t.plan.dep1=t.end-S.back;else{const budget=t.end-t.ev.arr1-S.between-S.back;t.plan.dur1=Math.ceil(budget/2);t.plan.dep1=t.ev.arr1+t.plan.dur1}}
+  if(t.ev.arr2!=null&&t.ev.dep2==null)t.plan.dep2=t.end-S.back;
 }
 function msgHTML(t,k){
   const p=k==="arr1"?t.plan.dep1:t.plan.dep2;if(p==null)return"";
@@ -99,6 +103,7 @@ function activeHTML(t){
   const tgt=next==="dep1"?t.plan.dep1:next==="dep2"?t.plan.dep2:null;
   return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><h2>${who(t)}<br>${t.slot} · ${t.spots.join(" + ")}</h2><span class="tag">En cours</span></div>
    <ul class="tl">${rows}</ul>
+   <label>Retour CGO prévu (modifiable)</label><input type="time" data-end="1" style="margin-bottom:12px" value="${fmt(t.end!=null?t.end:t.endOv!=null?t.endOv:toMin(t.slot)+t.total)}">
    ${atSpot&&tgt!=null?`<div class="cd" id="cd" data-t="${tgt}"></div>`:""}
    <button class="btn" data-step="${next}">${label(t,next)}</button>
    ${atSpot?msgHTML(t,lastArr):""}
@@ -117,7 +122,7 @@ function homeHTML(){
     const fin=trips.find(x=>x.n===d.n&&x.slot===d.t&&x.day===today()&&x.ev.arrC!=null);
     const tot=totalFor(d),need=S.between*sp.length+S.back+5*sp.length;
     return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h2>Navette ${d.n} · ${d.t}</h2><span class="tag ${fin?"done":""}">${fin?"Terminée":sp.length+" spot"+(sp.length>1?"s":"")}</span></div>
-    <div>${sp.join(" + ")}</div><div class="mut">Durée prévue : ${tot} min</div>
+    <div>${sp.join(" + ")}</div><div class="mut">Durée prévue : ${tot} min · Retour CGO prévu : ${fmt(toMin(d.t)+tot)}</div>
     ${tot<need?`<p class="warn">⚠ Intervalle court pour ce trajet (minimum conseillé ${need} min).</p>`:""}
     ${fin?"":`<div class="row"><button class="btn" data-launch="${S.deps.indexOf(d)}">Prêt pour le départ</button></div>`}</div>`}).join("");
   return `<p style="font-size:24px;margin:0 0 14px">Bienvenue !<br>Prêt à démarrer ta navette ?</p>
@@ -210,6 +215,7 @@ M.addEventListener("change",e=>{
   if(x.dataset.f){const d=S.deps[+x.dataset.i];d[x.dataset.f]=x.dataset.f==="n"?(+x.value||1):x.value;save()}
     
   if(x.dataset.plan&&x.value){const t=active();t.plan[x.dataset.plan]=toMin(x.value);save();render()}
+  if(x.dataset.end&&x.value){const t=active(),m=toMin(x.value);if(t.ev.dep==null)t.endOv=m;else{t.end=m;replan(t)}save();render()}
 });
 render();
 </script>
