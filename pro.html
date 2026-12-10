@@ -1,7 +1,10 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#8e24aa"><title>Navettes CGO – Pro</title>
+<meta name="theme-color" content="#4a148c">
+<link rel="manifest" href="manifest-pro.webmanifest">
+<link rel="icon" href="icon-pro-192.png">
+<link rel="apple-touch-icon" href="icon-pro-192.png"><title>Navettes CGO – Pro</title>
 <style>
 :root{--p:#8e24aa;--bg:#f7f8fa;--card:#fff;--tx:#25282d;--mut:#6b7078;--bd:#d5d8dd;--ok:#2e7d32;--warn:#c62828;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root{--bg:#15161a;--card:#1f2127;--tx:#eceef2;--mut:#9aa0aa;--bd:#3a3d45;--ok:#66bb6a;--warn:#ef5350}}
@@ -132,7 +135,7 @@ function loginHTML(){return `<div class="card"><h2>Connexion</h2><label>E-mail</
 
 function render(){
   const a=document.activeElement;if(a&&a.matches&&a.matches("input,select")){pending=true;return}
-  const nav=$("#nav");$("#out").hidden=!U||!!U.bad;$("#who").textContent=U&&!U.bad?U.name+(U.staff?" (staff)":""):"";
+  const nav=$("#nav");$("#out").hidden=!U||!!U.bad;$("#who").textContent=(U&&!U.bad?U.name+(U.staff?" (staff)":""):"")+(navigator.onLine?"":" · hors ligne");
   if(!U){nav.innerHTML="";M.innerHTML=loginHTML();return}
   if(U.bad){nav.innerHTML="";M.innerHTML=`<div class="card warn">Compte non configuré. Contactez le staff.</div>`;return}
   const tabs=U.staff?[["live","Direct"],["sdeps","Départs"],["team","Équipe"]]:[["home","Navette"],["mydeps","Mes départs"],["hist","Historique"]];
@@ -163,7 +166,8 @@ function listen(){unsub.forEach(f=>f());unsub=[];
   if(U.staff)unsub.push(onSnapshot(collection(db,"users"),s=>{users=s.docs.map(d=>({uid:d.id,...d.data()}));render()},()=>{}))}
 onAuthStateChanged(auth,async u=>{unsub.forEach(f=>f());unsub=[];deps=[];trips=[];users=[];openId=null;
   if(!u){U=null;render();return}
-  let p=null;try{const s=await getDoc(doc(db,"users",u.uid));if(s.exists())p=s.data()}catch(e){}
+  let p=null;try{const s=await getDoc(doc(db,"users",u.uid));if(s.exists()){p=s.data();try{localStorage.setItem("cgo_p_"+u.uid,JSON.stringify(p))}catch(e){}}}catch(e){}
+  if(!p){try{p=JSON.parse(localStorage.getItem("cgo_p_"+u.uid)||"null")}catch(e){}}
   const staff=u.email===STAFF||(p&&p.role==="staff");
   if(!p&&!staff){U={bad:true};render();return}
   U={uid:u.uid,email:u.email,name:(p&&p.name)||"Staff",staff};tab=staff?"live":"home";listen();render()});
@@ -191,4 +195,6 @@ M.onchange=e=>{const x=e.target,d=x.dataset;
   if(d.end&&x.value){const t=T(d.end),m=toMin(x.value);if(t.ev.dep==null)t.endOv=m;else{t.end=m;replan(t)}push(t);return}
   if(d.plan&&x.value){const[id,k]=d.plan.split("|"),t=T(id);t.plan={...(t.plan||{}),[k]:toMin(x.value)};push(t)}};
 render();
+addEventListener("online",render);addEventListener("offline",render);
+if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 </script></body></html>
