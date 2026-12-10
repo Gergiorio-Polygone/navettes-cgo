@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#8e24aa"><title>Navettes CGO – Pro</title>
+<style>
+:root{--p:#8e24aa;--bg:#f7f8fa;--card:#fff;--tx:#25282d;--mut:#6b7078;--bd:#d5d8dd;--ok:#2e7d32;--warn:#c62828;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#15161a;--card:#1f2127;--tx:#eceef2;--mut:#9aa0aa;--bd:#3a3d45;--ok:#66bb6a;--warn:#ef5350}}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif}
+#app{max-width:600px;margin:0 auto;height:100%;display:flex;flex-direction:column}
+header{background:var(--p);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:10px;font-size:18px}
+header span{flex:1}header small{font-size:12px;opacity:.85}
+.logo{background:#d00;padding:3px 7px;font-weight:300;flex:0!important}
+header button{background:none;border:1px solid #fff8;color:#fff;border-radius:6px;padding:4px 8px}
+main{flex:1;overflow-y:auto;padding:16px}
+nav{background:var(--p);display:flex}nav button{flex:1;background:none;border:0;color:#fff;opacity:.7;padding:12px 2px;font-size:14px}
+nav button.on{opacity:1;border-bottom:3px solid #fff}
+.card{background:var(--card);border-radius:10px;padding:14px;margin-bottom:12px;border:1px solid var(--bd)}
+h2{margin:0 0 6px;font-size:17px}label{display:block;margin:10px 0 4px;color:var(--mut);font-size:14px}
+select,input{width:100%;padding:11px;font-size:16px;border:1px solid var(--bd);border-radius:6px;background:var(--card);color:var(--tx)}
+.btn{display:block;width:100%;text-align:center;text-decoration:none;background:var(--p);color:#fff;border:0;border-radius:8px;padding:13px;font-size:16px;font-weight:700;margin-top:8px}
+.btn.sec{background:none;color:var(--p);border:1px solid var(--p);font-size:14px;padding:9px;font-weight:600}.btn.wa{background:#25d366}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.tl{list-style:none;padding:0;margin:6px 0}.tl li{display:flex;gap:12px;padding:6px 0;border-bottom:1px dashed var(--bd)}
+.tl time{font-weight:700;min-width:58px}.tl .done time{color:var(--ok)}.tl .todo{color:var(--mut)}
+.msg{background:var(--bg);border-radius:6px;padding:10px;margin:10px 0 4px;border-left:4px solid var(--p)}
+.warn{color:var(--warn);font-weight:600}.mut{color:var(--mut);font-size:14px}.ok{color:var(--ok);font-weight:600}
+.cd{font-size:28px;font-weight:800;color:var(--p);text-align:center}
+.tag{font-size:12px;padding:2px 8px;border-radius:10px;background:var(--p);color:#fff;white-space:nowrap}.tag.d{background:var(--ok)}
+.seg{display:flex;gap:6px;flex-wrap:wrap}.seg button{flex:1;padding:10px 6px;border:1px solid var(--p);background:none;color:var(--p);border-radius:8px;font-weight:600}.seg button.on{background:var(--p);color:#fff}
+#big{position:fixed;inset:0;z-index:99;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
+#big .a{font-size:7vmin;font-weight:700}#big .t{font-size:24vmin;font-weight:900;color:#ffd54f;margin:3vmin 0}#big .s{font-size:6vmin}
+#al{position:fixed;top:0;left:0;right:0;z-index:98;background:#c62828;color:#fff;padding:18px;font-size:21px;font-weight:700;text-align:center}
+</style></head>
+<body><div id="app">
+<header><span class="logo">cgo</span><span id="ti">Navettes</span><small id="who"></small><button id="out" hidden>Quitter</button></header>
+<main id="main"></main><nav id="nav"></nav></div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,createUserWithEmailAndPassword} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {initializeFirestore,persistentLocalCache,doc,collection,setDoc,updateDoc,deleteDoc,getDoc,onSnapshot,query,where} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const FC={apiKey:"AIzaSyAN1Dq3bjUvpUZnOQScyOu7Q02HhjyULyg",authDomain:"navettes-cgo.firebaseapp.com",projectId:"navettes-cgo",storageBucket:"navettes-cgo.firebasestorage.app",messagingSenderId:"201254858082",appId:"1:201254858082:web:1ef02730f507ff6944d03b"};
+const STAFF="marthon72@gmail.com";
+const app=initializeApp(FC),auth=getAuth(app),db=initializeFirestore(app,{localCache:persistentLocalCache({})});
+const $=s=>document.querySelector(s),p2=n=>String(n).padStart(2,"0"),M=$("#main");
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt=m=>m==null?"--:--":p2(Math.floor(m/60)%24)+":"+p2(((m%60)+60)%60);
+const fr=m=>fmt(m).replace(":","h"),en=m=>{const h=Math.floor(m/60)%24;return(h%12||12)+":"+p2(m%60)+" "+(h<12?"AM":"PM")};
+const toMin=t=>{const[h,m]=t.split(":").map(Number);return h*60+m};
+const nowM=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()};
+const today=()=>new Date().toLocaleDateString("fr-FR");
+let U=null,CFG={between:15,back:15,tot1:60,tot2:90,dest:"Indianapolis,Hunaudières,Mulsanne",alertMin:5},deps=[],trips=[],users=[],tab="home",openId=null,selDrv="",unsub=[],pending=false,msg="";
+const dests=()=>CFG.dest.split(",").map(x=>x.trim()).filter(Boolean);
+const spotsOf=d=>d.k===2?[d.s1,d.s2].filter(Boolean):[d.s1].filter(Boolean);
+const stepsOf=t=>t.type===1?["dep","arr1","dep1","arrC"]:["dep","arr1","dep1","arr2","dep2","arrC"];
+const label=(t,k)=>({dep:"Départ de CGO",arr1:"Arrivée "+t.spots[0],dep1:"Départ de "+t.spots[0],arr2:"Arrivée "+(t.spots[1]||""),dep2:"Départ de "+(t.spots[1]||""),arrC:"Arrivée à CGO"})[k];
+const fin=t=>t.ev&&t.ev.arrC!=null,T=id=>trips.find(t=>t.id===id);
+const nextOf=t=>{const ks=stepsOf(t);return ks.find(k=>t.ev[k]==null)};
+function totalFor(d){const l=deps.filter(x=>x.driverUid===d.driverUid&&x!==d&&x.t&&d.t&&toMin(x.t)>toMin(d.t)).map(x=>toMin(x.t));
+  return l.length?Math.min(...l)-toMin(d.t):(spotsOf(d).length===2?CFG.tot2:CFG.tot1)}
+const push=t=>updateDoc(doc(db,"trips",t.id),{ev:t.ev,plan:t.plan||{},end:t.end??null,endOv:t.endOv??null}).catch(()=>{});
+function replan(t){const P=t.plan=t.plan||{};
+  if(t.ev.arr1!=null&&t.ev.dep1==null){if(t.type===1)P.dep1=t.end-CFG.back;else{const b=t.end-t.ev.arr1-CFG.between-CFG.back;P.dur1=Math.ceil(b/2);P.dep1=t.ev.arr1+P.dur1}}
+  if(t.ev.arr2!=null&&t.ev.dep2==null)P.dep2=t.end-CFG.back}
+function rec(t,k,m){t.ev={...t.ev,[k]:m};t.plan={...(t.plan||{})};
+  if(k==="dep")t.end=t.endOv!=null?t.endOv:m+t.total;replan(t);push(t)}
+const waLink=m=>"https://wa.me/?text="+encodeURIComponent(m);
+function waMsg(t,k){const sp=(k==="arr1"||k==="dep1")?t.spots[0]:t.spots[1],at=fmt(t.ev[k]),P=t.plan||{};let s;
+  if(k==="dep")s=`Départ de CGO à ${at}. Retour CGO prévu à ${fmt(t.end)}.`;
+  else if(k==="arr1"||k==="arr2")s=`Arrivée ${sp} à ${at}. Départ prévu du spot à ${fmt(k==="arr1"?P.dep1:P.dep2)}.`;
+  else if(k==="dep1"||k==="dep2")s=`Départ de ${sp} à ${at}. `+((k==="dep1"&&t.type===2)?`Arrivée prévue ${t.spots[1]} vers ${fmt(t.ev.dep1+CFG.between)}.`:`Arrivée CGO prévue vers ${fmt(t.ev[k]+CFG.back)}.`);
+  else{const l=t.ev.arrC-t.end;s=`Arrivée à CGO à ${at}`+(l>0?` (${l} min de retard)`:l<0?` (${-l} min d'avance)`:" (à l'heure)")+"."}
+  return "🚌 "+t.driverName+" – Navette n°"+t.n+" ("+t.slot+")\n"+s}
+const waBtn=(t,k)=>`<a class="btn wa" href="${waLink(waMsg(t,k))}" target="_blank" rel="noopener">Envoyer sur WhatsApp (${label(t,k)})</a>`;
+
+function tripCard(t){
+  const ks=stepsOf(t),n=ks.filter(k=>t.ev[k]!=null).length,nx=ks[n],P=t.plan||{},done=!nx;
+  const rows=ks.map(k=>{const d=t.ev[k]!=null,pl=d?null:k==="dep1"?P.dep1:k==="dep2"?P.dep2:k==="arrC"?t.end:null;
+    return `<li class="${d?"done":"todo"}"><time>${d?fmt(t.ev[k]):pl!=null?"~"+fmt(pl):"--:--"}</time><div>${label(t,k)}${d?" ✓":""}</div></li>`}).join("");
+  const la=ks.slice(0,n).reverse().find(k=>k==="arr1"||k==="arr2"),atSpot=nx==="dep1"||nx==="dep2",tg=nx==="dep1"?P.dep1:nx==="dep2"?P.dep2:null,lastK=n>0?ks[n-1]:null;
+  const sp=t.spots[la==="arr1"?0:1],pd=la==="arr1"?P.dep1:P.dep2;
+  return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><h2>${esc(t.driverName)} · Navette n°${t.n}<br>${t.slot} · ${t.spots.map(esc).join(" + ")}</h2><span class="tag ${done?"d":""}">${done?"Terminée":"En cours"}</span></div>
+  <ul class="tl">${rows}</ul>
+  ${done?"":`<label>Retour CGO prévu (modifiable)</label><input type="time" data-end="${t.id}" value="${fmt(t.end!=null?t.end:t.endOv!=null?t.endOv:toMin(t.slot)+t.total)}">`}
+  ${atSpot&&tg!=null?`<div class="cd" id="cd" data-t="${tg}"></div>`:""}
+  ${done?"":`<button class="btn" data-step="${nx}" data-tid="${t.id}">${label(t,nx)}</button>`}
+  ${lastK?waBtn(t,lastK):""}
+  ${atSpot&&pd!=null?`<div class="msg">🇬🇧 Welcome to ${esc(sp)}! The minibus will leave at ${en(pd)}. Please be back at the minibus by ${en(pd)}.<br><span class="mut">🇫🇷 Bienvenue à ${esc(sp)} ! Départ de la navette à ${fr(pd)}.</span></div><button class="btn sec" data-big="${encodeURIComponent(sp)}|${pd}">🇬🇧 Afficher en grand écran</button>`:""}
+  <details style="margin-top:12px"><summary class="mut">Corrections</summary>
+  ${atSpot&&tg!=null?`<label>Départ prévu du spot (modifiable)</label><input type="time" data-plan="${t.id}|${nx}" value="${fmt(tg)}">`:""}
+  <label>Heure à enregistrer (vide = maintenant)</label><input type="time" id="when">
+  <div class="row"><button class="btn sec" data-undo="${t.id}" ${n?"":"disabled"}>Annuler la dernière étape</button><button class="btn sec" data-del="${t.id}">Supprimer la navette</button></div></details></div>`}
+
+function depsHTML(uid,name){
+  const L=deps.filter(d=>d.driverUid===uid).sort((a,b)=>(a.t||"99").localeCompare(b.t||"99"));
+  const sg=(id,f,v)=>`<div class="seg">${dests().map(x=>`<button data-did="${id}" data-s="${f}" data-v="${esc(x)}" class="${v===x?"on":""}">${esc(x)}</button>`).join("")}</div>`;
+  return L.map(d=>`<div class="card"><div style="display:flex;justify-content:space-between"><b>Navette n°${d.n}</b><button class="btn sec" style="width:auto;margin:0" data-ddel="${d.id}">Supprimer</button></div>
+   <label>Navette n°</label><input type="number" data-did="${d.id}" data-f="n" value="${d.n}">
+   <label>Heure de départ</label><input type="time" data-did="${d.id}" data-f="t" value="${d.t||""}">
+   <label>Nombre de spots</label><div class="seg">${[1,2].map(k=>`<button data-did="${d.id}" data-k="${k}" class="${d.k===k?"on":""}">${k}</button>`).join("")}</div>
+   <label>${d.k===2?"Spot 1":"Destination"}</label>${sg(d.id,"s1",d.s1)}${d.k===2?`<label>Spot 2</label>${sg(d.id,"s2",d.s2)}`:""}</div>`).join("")
+   +`<button class="btn" data-dadd="${uid}|${esc(name)}">+ Ajouter un départ</button>`}
+
+function homeHTML(){
+  const a=trips.find(t=>!fin(t));if(a)return tripCard(a);
+  const l=trips[0],last=l&&fin(l)&&l.day===today()?`<div class="card"><h2>Dernière navette terminée</h2><div class="mut">Navette n°${l.n} · ${l.slot}</div>${waBtn(l,"arrC")}</div>`:"";
+  const L=deps.filter(d=>d.t&&spotsOf(d).length===d.k).sort((a,b)=>a.t.localeCompare(b.t));
+  return `<p style="font-size:22px;margin:0 0 12px">Bienvenue ${esc(U.name)} !<br>Prêt à démarrer ta navette ?</p>${last}`+(L.map(d=>{
+    const f=trips.find(y=>y.n===d.n&&y.slot===d.t&&y.day===today()&&fin(y)),tot=totalFor(d);
+    return `<div class="card"><div style="display:flex;justify-content:space-between"><h2>Navette n°${d.n} · ${d.t}</h2><span class="tag ${f?"d":""}">${f?"Terminée":spotsOf(d).length+" spot"+(d.k>1?"s":"")}</span></div>
+    <div>${spotsOf(d).map(esc).join(" + ")}</div><div class="mut">Durée prévue ${tot} min · retour CGO prévu ${fmt(toMin(d.t)+tot)}</div>${f?"":`<button class="btn" data-launch="${d.id}">Prêt pour le départ</button>`}</div>`}).join("")||`<p class="mut">Aucun départ programmé. Ajoutez-les dans l'onglet « Mes départs ».</p>`)}
+function histHTML(list){return list.map(t=>`<div class="card"><div style="display:flex;justify-content:space-between"><h2>${esc(t.driverName)} · n°${t.n} · ${t.slot}</h2><span class="tag ${fin(t)?"d":""}">${fin(t)?"Terminée":"En cours"}</span></div><div class="mut">${t.day} · ${t.spots.map(esc).join(" + ")}</div>
+  <ul class="tl">${stepsOf(t).filter(k=>t.ev[k]!=null).map(k=>`<li class="done"><time>${fmt(t.ev[k])}</time><div>${label(t,k)}</div></li>`).join("")}</ul>${fin(t)&&t.end!=null?`<div class="${t.ev.arrC>t.end?"warn":"mut"}">Retour prévu ${fmt(t.end)}</div>`:""}
+  ${U.staff?`<button class="btn sec" data-open="${t.id}">Ouvrir / corriger</button>`:""}</div>`).join("")||`<p class="mut">Aucune navette.</p>`}
+function liveHTML(){
+  if(openId&&T(openId))return `<button class="btn sec" data-open="">← Retour au direct</button>`+tripCard(T(openId));
+  const act=trips.filter(t=>!fin(t)),dn=trips.filter(t=>fin(t)&&t.day===today()),n=nowM();
+  return `<h2>En cours (${act.length})</h2>`+(act.map(t=>{const nx=nextOf(t),P=t.plan||{},tg=nx==="dep1"?P.dep1:nx==="dep2"?P.dep2:null,late=tg!=null?n-tg:(t.end!=null&&nx!=null&&n>t.end?n-t.end:0);
+    return `<div class="card"><div style="display:flex;justify-content:space-between"><h2>${esc(t.driverName)} · n°${t.n} · ${t.slot}</h2>${late>0?`<span class="tag" style="background:var(--warn)">+${late} min</span>`:`<span class="tag d">OK</span>`}</div>
+    <div>${t.spots.map(esc).join(" + ")}</div><div>Prochaine étape : <b>${label(t,nx)}</b>${tg!=null?` (prévu ${fmt(tg)})`:""}</div><div class="mut">Retour CGO prévu ${fmt(t.end)}</div><button class="btn sec" data-open="${t.id}">Ouvrir / corriger</button></div>`}).join("")||`<p class="mut">Aucune navette en cours.</p>`)
+   +`<h2>Terminées aujourd'hui (${dn.length})</h2>`+histHTML(dn)}
+function staffDeps(){const dr=users.filter(u=>u.role!=="staff");if(!selDrv&&dr[0])selDrv=dr[0].uid;
+  const u=dr.find(x=>x.uid===selDrv);
+  return `<label>Conducteur</label><select id="sd">${dr.map(x=>`<option value="${x.uid}" ${x.uid===selDrv?"selected":""}>${esc(x.name)}</option>`).join("")}</select><div style="height:10px"></div>`+(u?depsHTML(u.uid,u.name):`<p class="mut">Créez d'abord un conducteur (onglet Équipe).</p>`)}
+function teamHTML(){
+  return `<div class="card"><h2>Paramètres communs</h2>${[["between","Trajet CGO → spot et spot → spot (min)"],["back","Trajet spot → CGO (min)"],["tot1","Durée de la dernière navette, 1 spot (min)"],["tot2","Durée de la dernière navette, 2 spots (min)"],["alertMin","Alerte avant chaque départ (min, 0 = off)"]].map(([k,l])=>`<label>${l}</label><input type="number" data-cfg="${k}" value="${CFG[k]}">`).join("")}
+  <label>Destinations (séparées par des virgules)</label><input data-cfg="dest" value="${esc(CFG.dest)}"></div>
+  <div class="card"><h2>Créer un compte</h2><label>Nom</label><input id="cn"><label>E-mail</label><input id="ce" type="email"><label>Mot de passe (6 caractères min.)</label><input id="cp"><label>Rôle</label><select id="cr"><option value="driver">Conducteur</option><option value="staff">Staff</option></select>
+  <button class="btn" id="mk">Créer le compte</button><p class="mut" id="mkm">${esc(msg)}</p></div>
+  <div class="card"><h2>Équipe</h2>${users.map(u=>`<div>${esc(u.name)} · <span class="mut">${esc(u.email)} · ${u.role==="staff"?"staff":"conducteur"}</span></div>`).join("")||"<span class='mut'>Aucun compte</span>"}</div>`}
+function loginHTML(){return `<div class="card"><h2>Connexion</h2><label>E-mail</label><input id="le" type="email" autocomplete="username"><label>Mot de passe</label><input id="lp" type="password" autocomplete="current-password"><button class="btn" id="go">Se connecter</button><p class="warn" id="lm">${esc(msg)}</p></div>`}
+
+function render(){
+  const a=document.activeElement;if(a&&a.matches&&a.matches("input,select")){pending=true;return}
+  const nav=$("#nav");$("#out").hidden=!U||!!U.bad;$("#who").textContent=U&&!U.bad?U.name+(U.staff?" (staff)":""):"";
+  if(!U){nav.innerHTML="";M.innerHTML=loginHTML();return}
+  if(U.bad){nav.innerHTML="";M.innerHTML=`<div class="card warn">Compte non configuré. Contactez le staff.</div>`;return}
+  const tabs=U.staff?[["live","Direct"],["sdeps","Départs"],["team","Équipe"]]:[["home","Navette"],["mydeps","Mes départs"],["hist","Historique"]];
+  nav.innerHTML=tabs.map(([k,l])=>`<button data-tab="${k}" class="${tab===k?"on":""}">${l}</button>`).join("");
+  M.innerHTML={home:homeHTML,mydeps:()=>depsHTML(U.uid,U.name),hist:()=>histHTML(trips),live:liveHTML,sdeps:staffDeps,team:teamHTML}[tab]();tick();syncAwake()}
+M.addEventListener("focusout",()=>{if(pending){pending=false;setTimeout(render,80)}});
+
+let ac=null,wl=null,aw=null,busy=false;const alerted=new Set();
+document.addEventListener("pointerdown",()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}});
+function beep(){try{[0,.35,.7].forEach(t=>{const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+t;o.frequency.value=880;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.4,s);g.gain.exponentialRampToValueAtTime(.001,s+.25);o.start(s);o.stop(s+.3)})}catch(e){}}
+function alertNow(ti,body){const o=$("#al");if(o)o.remove();const a=document.createElement("div");a.id="al";a.innerHTML=`⏰ ${ti}<br><span style="font-size:15px;font-weight:400">${body}</span>`;a.onclick=()=>a.remove();document.body.appendChild(a);setTimeout(()=>a.remove(),120000);beep();try{navigator.vibrate&&navigator.vibrate([500,200,500,200,500])}catch(e){}}
+function fire(key,diff,ti,body){if(diff<=0||diff>CFG.alertMin||alerted.has(key))return;alerted.add(key);alertNow(ti+" dans "+Math.ceil(diff)+" min",body)}
+function checkAlerts(){if(!U||U.staff||!(CFG.alertMin>0))return;const d=new Date(),now=d.getHours()*60+d.getMinutes()+d.getSeconds()/60,t=trips.find(x=>!fin(x));
+  if(t){const nx=nextOf(t),P=t.plan||{},tg=nx==="dep1"?P.dep1:nx==="dep2"?P.dep2:null;if(tg!=null)fire(t.id+nx+tg,tg-now,"Départ du spot",t.spots[nx==="dep1"?0:1]+" – départ prévu à "+fmt(tg))}
+  else deps.forEach(x=>{if(!x.t||spotsOf(x).length!==x.k||trips.find(y=>y.n===x.n&&y.slot===x.t&&y.day===today()&&fin(y)))return;fire("c"+today()+x.t,toMin(x.t)-now,"Navette n°"+x.n+" – départ de CGO","Départ prévu à "+x.t)})}
+function tick(){checkAlerts();const c=$("#cd");if(!c)return;const d=new Date(),df=+c.dataset.t-(d.getHours()*60+d.getMinutes()+d.getSeconds()/60),a=Math.abs(df),m=Math.floor(a);
+  c.innerHTML=df>=0?`Départ dans ${m}:${p2(Math.floor((a-m)*60))}`:`<span class="warn">Retard ${m}:${p2(Math.floor((a-m)*60))}</span>`}
+function syncAwake(){try{if(!navigator.wakeLock||!U||U.staff)return;if(trips.find(t=>!fin(t))){if(!aw&&!busy){busy=true;navigator.wakeLock.request("screen").then(l=>{aw=l;busy=false;l.addEventListener("release",()=>aw=null)}).catch(()=>busy=false)}}else if(aw){aw.release();aw=null}}catch(e){}}
+setInterval(tick,1000);setInterval(()=>{if(U&&U.staff&&tab==="live")render()},30000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncAwake()});
+function showBig(sp,p){const d=document.createElement("div");d.id="big";d.innerHTML=`<div class="a">Minibus departure from ${esc(sp)}</div><div class="t">${en(p)}</div><div class="s">Please be back at the minibus by then.<br>Thank you!</div>`;d.onclick=()=>{d.remove();if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});if(wl){wl.release();wl=null}};document.body.appendChild(d);try{d.requestFullscreen&&d.requestFullscreen().catch(()=>{})}catch(e){}try{navigator.wakeLock&&navigator.wakeLock.request("screen").then(l=>wl=l).catch(()=>{})}catch(e){}}
+
+function listen(){unsub.forEach(f=>f());unsub=[];
+  const q=c=>U.staff?collection(db,c):query(collection(db,c),where("driverUid","==",U.uid));
+  unsub.push(onSnapshot(doc(db,"config","main"),s=>{if(s.exists())CFG={...CFG,...s.data()};render()},()=>{}));
+  unsub.push(onSnapshot(q("departures"),s=>{deps=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{}));
+  unsub.push(onSnapshot(q("trips"),s=>{trips=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));render()},()=>{}));
+  if(U.staff)unsub.push(onSnapshot(collection(db,"users"),s=>{users=s.docs.map(d=>({uid:d.id,...d.data()}));render()},()=>{}))}
+onAuthStateChanged(auth,async u=>{unsub.forEach(f=>f());unsub=[];deps=[];trips=[];users=[];openId=null;
+  if(!u){U=null;render();return}
+  let p=null;try{const s=await getDoc(doc(db,"users",u.uid));if(s.exists())p=s.data()}catch(e){}
+  const staff=u.email===STAFF||(p&&p.role==="staff");
+  if(!p&&!staff){U={bad:true};render();return}
+  U={uid:u.uid,email:u.email,name:(p&&p.name)||"Staff",staff};tab=staff?"live":"home";listen();render()});
+
+$("#out").onclick=()=>signOut(auth);
+$("#nav").onclick=e=>{const b=e.target.closest("button");if(b){tab=b.dataset.tab;openId=null;render()}};
+M.onclick=async e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  if(b.id==="go"){msg="";try{await signInWithEmailAndPassword(auth,$("#le").value.trim(),$("#lp").value)}catch(x){msg="E-mail ou mot de passe incorrect.";render()}return}
+  if(b.id==="mk"){const n=$("#cn").value.trim(),em=$("#ce").value.trim(),pw=$("#cp").value,ro=$("#cr").value;if(!n||!em||pw.length<6){msg="Renseignez nom, e-mail et mot de passe (6 min.).";render();return}
+    b.disabled=true;try{const sa=initializeApp(FC,"sec"+Date.now()),a2=getAuth(sa),c=await createUserWithEmailAndPassword(a2,em,pw);await setDoc(doc(db,"users",c.user.uid),{name:n,email:em,role:ro});await signOut(a2);msg="Compte créé pour "+n+".";}catch(x){msg="Échec : "+(x.code||x.message)}render();return}
+  if(d.open!=null){openId=d.open||null;render();return}
+  if(d.launch){const x=deps.find(y=>y.id===d.launch),sp=spotsOf(x);const r=doc(collection(db,"trips"));setDoc(r,{driverUid:x.driverUid,driverName:x.driverName||U.name,n:x.n,slot:x.t,type:sp.length,spots:sp,total:totalFor(x),ev:{},plan:{},end:null,endOv:null,day:today(),createdAt:Date.now()});return}
+  if(d.step){const t=T(d.tid),w=$("#when").value;rec(t,d.step,w?toMin(w):nowM());render();return}
+  if(d.undo){const t=T(d.undo),ks=stepsOf(t).filter(k=>t.ev[k]!=null),k=ks.pop();if(k){const ev={...t.ev};delete ev[k];t.ev=ev;t.plan={...(t.plan||{})};if(k==="arr1")t.plan={};if(k==="arr2")delete t.plan.dep2;if(k==="dep")t.end=null;push(t);render()}return}
+  if(d.del){if(confirm("Supprimer cette navette ?")){deleteDoc(doc(db,"trips",d.del));openId=null}return}
+  if(d.big){const[s,p]=d.big.split("|");showBig(decodeURIComponent(s),+p);return}
+  if(d.dadd){const[uid,nm]=d.dadd.split("|"),L=deps.filter(x=>x.driverUid===uid);setDoc(doc(collection(db,"departures")),{driverUid:uid,driverName:nm,n:L.length?Math.max(...L.map(x=>+x.n||0))+1:1,t:"",k:1,s1:"",s2:""});return}
+  if(d.ddel){deleteDoc(doc(db,"departures",d.ddel));return}
+  if(d.k){const x=deps.find(y=>y.id===d.did);updateDoc(doc(db,"departures",d.did),d.k==="1"?{k:1,s2:""}:{k:2});return}
+  if(d.s){const x=deps.find(y=>y.id===d.did),o=d.s==="s1"?"s2":"s1",v=x[d.s]===d.v?"":d.v,pt={[d.s]:v};if(v&&x[o]===v)pt[o]="";updateDoc(doc(db,"departures",d.did),pt)}};
+M.onchange=e=>{const x=e.target,d=x.dataset;
+  if(x.id==="sd"){selDrv=x.value;render();return}
+  if(d.cfg){const v=d.cfg==="dest"?x.value:Math.max(0,+x.value||0);setDoc(doc(db,"config","main"),{[d.cfg]:v},{merge:true});return}
+  if(d.f){updateDoc(doc(db,"departures",d.did),{[d.f]:d.f==="n"?(+x.value||1):x.value});return}
+  if(d.end&&x.value){const t=T(d.end),m=toMin(x.value);if(t.ev.dep==null)t.endOv=m;else{t.end=m;replan(t)}push(t);return}
+  if(d.plan&&x.value){const[id,k]=d.plan.split("|"),t=T(id);t.plan={...(t.plan||{}),[k]:toMin(x.value)};push(t)}};
+render();
+</script></body></html>
