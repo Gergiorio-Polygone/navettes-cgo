@@ -34,6 +34,7 @@ select,input{width:100%;padding:11px;font-size:16px;border:1px solid var(--bd);b
 #big{position:fixed;inset:0;z-index:99;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
 #big .a{font-size:7vmin;font-weight:700}#big .t{font-size:24vmin;font-weight:900;color:#ffd54f;margin:3vmin 0}#big .s{font-size:6vmin}
 #al{position:fixed;top:0;left:0;right:0;z-index:98;background:#c62828;color:#fff;padding:18px;font-size:21px;font-weight:700;text-align:center}
+.rowb{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 12px;margin-bottom:8px;color:var(--tx);font-size:16px;text-align:left}
 </style></head>
 <body><div id="app">
 <header><span class="logo">cgo</span><span id="ti">Navettes</span><small id="who"></small><button id="out" hidden>Quitter</button></header>
@@ -59,7 +60,15 @@ const stepsOf=t=>t.type===1?["dep","arr1","dep1","arrC"]:["dep","arr1","dep1","a
 const label=(t,k)=>({dep:"Départ de CGO",arr1:"Arrivée "+t.spots[0],dep1:"Départ de "+t.spots[0],arr2:"Arrivée "+(t.spots[1]||""),dep2:"Départ de "+(t.spots[1]||""),arrC:"Arrivée à CGO"})[k];
 const fin=t=>t.ev&&t.ev.arrC!=null,T=id=>trips.find(t=>t.id===id);
 const nextOf=t=>{const ks=stepsOf(t);return ks.find(k=>t.ev[k]==null)};
-function totalFor(d){const l=deps.filter(x=>x.driverUid===d.driverUid&&x!==d&&x.t&&d.t&&toMin(x.t)>toMin(d.t)).map(x=>toMin(x.t));
+const days=()=>CFG.days||[];
+const isoToday=()=>{const d=new Date();return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())};
+const fmtDay=i=>new Date(i+"T12:00:00").toLocaleDateString("fr-FR",{weekday:"short",day:"numeric",month:"short"});
+const inDay=d=>!days().length||!d.day||d.day===curDay;
+function ensureDay(){const ds=days();if(!ds.length){curDay="";return}if(!ds.find(x=>x.d===curDay)){const t=isoToday();curDay=(ds.find(x=>x.d===t)||ds.find(x=>x.d>t)||ds[ds.length-1]).d}}
+const dayBar=()=>days().length?`<div class="seg" style="margin-bottom:12px">${days().map(x=>`<button data-day="${x.d}" class="${curDay===x.d?"on":""}">${esc(x.l)}<br><small>${fmtDay(x.d)}</small></button>`).join("")}</div>`:"";
+const dayPick=d=>days().length?`<label>Jour</label><select data-did="${d.id}" data-f="day"><option value="">Tous les jours</option>${days().map(x=>`<option value="${x.d}" ${d.day===x.d?"selected":""}>${esc(x.l)}</option>`).join("")}</select>`:"";
+const dupTool=u=>{const o=days().filter(x=>x.d!==curDay);return o.length?`<details class="card"><summary>Copier cette journée vers une autre</summary><label>Vers</label><select id="dupd">${o.map(x=>`<option value="${x.d}">${esc(x.l)}</option>`).join("")}</select><button class="btn sec" data-dup="${u.uid}">Copier les départs de ${esc(u.name)}</button></details>`:""};
+function totalFor(d){const l=deps.filter(x=>x.driverUid===d.driverUid&&x!==d&&(!x.day||!d.day||x.day===d.day)&&x.t&&d.t&&toMin(x.t)>toMin(d.t)).map(x=>toMin(x.t));
   return l.length?Math.min(...l)-toMin(d.t):(spotsOf(d).length===2?CFG.tot2:CFG.tot1)}
 const push=t=>updateDoc(doc(db,"trips",t.id),{ev:t.ev,plan:t.plan||{},end:t.end??null,endOv:t.endOv??null}).catch(()=>{});
 function replan(t){const P=t.plan=t.plan||{};
@@ -94,47 +103,61 @@ function tripCard(t){
   <label>Heure à enregistrer (vide = maintenant)</label><input type="time" id="when">
   <div class="row"><button class="btn sec" data-undo="${t.id}" ${n?"":"disabled"}>Annuler la dernière étape</button><button class="btn sec" data-del="${t.id}">Supprimer la navette</button></div></details></div>`}
 
-function depsHTML(uid,name){
-  const L=deps.filter(d=>d.driverUid===uid).sort((a,b)=>(a.t||"99").localeCompare(b.t||"99"));
+function depsHTML(uid,name,compact){
+  const L=deps.filter(d=>d.driverUid===uid&&inDay(d)).sort((a,b)=>(a.t||"99").localeCompare(b.t||"99"));
   const sg=(id,f,v)=>`<div class="seg">${dests().map(x=>`<button data-did="${id}" data-s="${f}" data-v="${esc(x)}" class="${v===x?"on":""}">${esc(x)}</button>`).join("")}</div>`;
-  return L.map(d=>`<div class="card"><div style="display:flex;justify-content:space-between"><b>Navette n°${d.n}</b><button class="btn sec" style="width:auto;margin:0" data-ddel="${d.id}">Supprimer</button></div>
-   <label>Navette n°</label><input type="number" data-did="${d.id}" data-f="n" value="${d.n}">
+  const card=d=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>Navette n°${d.n}</b><span>${compact?`<button class="btn sec" style="width:auto;margin:0 6px 0 0;display:inline-block" data-dopen="">Fermer</button>`:""}<button class="btn sec" style="width:auto;margin:0;display:inline-block" data-ddel="${d.id}">Supprimer</button></span></div>
+   <label>Navette n°</label><input type="number" data-did="${d.id}" data-f="n" value="${d.n}">${dayPick(d)}
    <label>Heure de départ</label><input type="time" data-did="${d.id}" data-f="t" value="${d.t||""}">
    <label>Nombre de spots</label><div class="seg">${[1,2].map(k=>`<button data-did="${d.id}" data-k="${k}" class="${d.k===k?"on":""}">${k}</button>`).join("")}</div>
-   <label>${d.k===2?"Spot 1":"Destination"}</label>${sg(d.id,"s1",d.s1)}${d.k===2?`<label>Spot 2</label>${sg(d.id,"s2",d.s2)}`:""}</div>`).join("")
-   +`<button class="btn" data-dadd="${uid}|${esc(name)}">+ Ajouter un départ</button>`}
+   <label>${d.k===2?"Spot 1":"Destination"}</label>${sg(d.id,"s1",d.s1)}${d.k===2?`<label>Spot 2</label>${sg(d.id,"s2",d.s2)}`:""}</div>`;
+  const row=d=>`<button class="rowb" data-dopen="${d.id}"><span><b>n°${d.n}</b> · ${d.t||"--:--"}</span><span class="mut">${spotsOf(d).map(esc).join(" + ")||"à compléter"} ›</span></button>`;
+  return (L.map(d=>compact&&d.id!==openDep?row(d):card(d)).join("")||`<p class="mut">Aucun départ programmé.</p>`)+`<button class="btn" data-dadd="${uid}|${esc(name)}">+ Ajouter un départ</button>`}
 
 function homeHTML(){
   const a=trips.find(t=>!fin(t));if(a)return tripCard(a);
   const l=trips[0],last=l&&fin(l)&&l.day===today()?`<div class="card"><h2>Dernière navette terminée</h2><div class="mut">Navette n°${l.n} · ${l.slot}</div>${waBtn(l,"arrC")}</div>`:"";
-  const L=deps.filter(d=>d.t&&spotsOf(d).length===d.k).sort((a,b)=>a.t.localeCompare(b.t));
-  return `<p style="font-size:22px;margin:0 0 12px">Bienvenue ${esc(U.name)} !<br>Prêt à démarrer ta navette ?</p>${last}`+(L.map(d=>{
+  const L=deps.filter(d=>d.t&&spotsOf(d).length===d.k&&inDay(d)).sort((a,b)=>a.t.localeCompare(b.t));
+  return `<p style="font-size:22px;margin:0 0 12px">Bienvenue ${esc(U.name)} !<br>Prêt à démarrer ta navette ?</p>${last}${dayBar()}`+(L.map(d=>{
     const f=trips.find(y=>y.n===d.n&&y.slot===d.t&&y.day===today()&&fin(y)),tot=totalFor(d);
     return `<div class="card"><div style="display:flex;justify-content:space-between"><h2>Navette n°${d.n} · ${d.t}</h2><span class="tag ${f?"d":""}">${f?"Terminée":spotsOf(d).length+" spot"+(d.k>1?"s":"")}</span></div>
     <div>${spotsOf(d).map(esc).join(" + ")}</div><div class="mut">Durée prévue ${tot} min · retour CGO prévu ${fmt(toMin(d.t)+tot)}</div>${f?"":`<button class="btn" data-launch="${d.id}">Prêt pour le départ</button>`}</div>`}).join("")||`<p class="mut">Aucun départ programmé. Ajoutez-les dans l'onglet « Mes départs ».</p>`)}
 function histHTML(list){return list.map(t=>`<div class="card"><div style="display:flex;justify-content:space-between"><h2>${esc(t.driverName)} · n°${t.n} · ${t.slot}</h2><span class="tag ${fin(t)?"d":""}">${fin(t)?"Terminée":"En cours"}</span></div><div class="mut">${t.day} · ${t.spots.map(esc).join(" + ")}</div>
   <ul class="tl">${stepsOf(t).filter(k=>t.ev[k]!=null).map(k=>`<li class="done"><time>${fmt(t.ev[k])}</time><div>${label(t,k)}</div></li>`).join("")}</ul>${fin(t)&&t.end!=null?`<div class="${t.ev.arrC>t.end?"warn":"mut"}">Retour prévu ${fmt(t.end)}</div>`:""}
   ${U.staff?`<button class="btn sec" data-open="${t.id}">Ouvrir / corriger</button>`:""}</div>`).join("")||`<p class="mut">Aucune navette.</p>`}
+const lateOf=(t,n)=>{const nx=nextOf(t),P=t.plan||{},tg=nx==="dep1"?P.dep1:nx==="dep2"?P.dep2:null;return tg!=null?n-tg:(t.end!=null&&nx!=null&&n>t.end?n-t.end:0)};
 function liveHTML(){
   if(openId&&T(openId))return `<button class="btn sec" data-open="">← Retour au direct</button>`+tripCard(T(openId));
   const act=trips.filter(t=>!fin(t)),dn=trips.filter(t=>fin(t)&&t.day===today()),n=nowM();
-  return `<h2>En cours (${act.length})</h2>`+(act.map(t=>{const nx=nextOf(t),P=t.plan||{},tg=nx==="dep1"?P.dep1:nx==="dep2"?P.dep2:null,late=tg!=null?n-tg:(t.end!=null&&nx!=null&&n>t.end?n-t.end:0);
+  const nl=act.filter(t=>lateOf(t,n)>0).length;
+  return `<div class="card" style="display:flex;justify-content:space-around;text-align:center"><div><div class="cd">${act.length}</div><div class="mut">en cours</div></div><div><div class="cd" style="${nl?"color:var(--warn)":""}">${nl}</div><div class="mut">en retard</div></div><div><div class="cd" style="color:var(--ok)">${dn.length}</div><div class="mut">terminées aujourd'hui</div></div></div><h2>En cours (${act.length})</h2>`+(act.map(t=>{const nx=nextOf(t),P=t.plan||{},tg=nx==="dep1"?P.dep1:nx==="dep2"?P.dep2:null,late=tg!=null?n-tg:(t.end!=null&&nx!=null&&n>t.end?n-t.end:0);
     return `<div class="card"><div style="display:flex;justify-content:space-between"><h2>${esc(t.driverName)} · n°${t.n} · ${t.slot}</h2>${late>0?`<span class="tag" style="background:var(--warn)">+${late} min</span>`:`<span class="tag d">OK</span>`}</div>
     <div>${t.spots.map(esc).join(" + ")}</div><div>Prochaine étape : <b>${label(t,nx)}</b>${tg!=null?` (prévu ${fmt(tg)})`:""}</div><div class="mut">Retour CGO prévu ${fmt(t.end)}</div><button class="btn sec" data-open="${t.id}">Ouvrir / corriger</button></div>`}).join("")||`<p class="mut">Aucune navette en cours.</p>`)
    +`<h2>Terminées aujourd'hui (${dn.length})</h2>`+histHTML(dn)}
-function staffDeps(){const dr=users.filter(u=>u.role!=="staff");if((!selDrv||!dr.find(x=>x.uid===selDrv))&&dr[0])selDrv=dr[0].uid;
-  const u=dr.find(x=>x.uid===selDrv);
-  return `<label>Conducteur</label><select id="sd">${dr.map(x=>`<option value="${x.uid}" ${x.uid===selDrv?"selected":""}>${esc(x.name)}</option>`).join("")}</select><div style="height:10px"></div>`+(u?depsHTML(u.uid,u.name):`<p class="mut">Créez d'abord un conducteur (onglet Équipe).</p>`)}
+function newDep(uid,name){const L=deps.filter(x=>x.driverUid===uid),r=doc(collection(db,"departures"));openDep=r.id;
+  setDoc(r,{driverUid:uid,driverName:name,n:L.length?Math.max(...L.map(x=>+x.n||0))+1:1,t:"",k:1,s1:"",s2:"",day:curDay})}
+function shomeHTML(){
+  const dr=users.filter(u=>u.role!=="staff").sort((a,b)=>String(a.name).localeCompare(String(b.name))),u=dr.find(x=>x.uid===selDrv);
+  if(addMode)return dayBar()+`<h2>Ajouter un départ : quel conducteur ?</h2>`+dr.map(x=>`<button class="rowb" data-pick="${x.uid}"><b>${esc(x.name)}</b><span class="mut">›</span></button>`).join("")+`<button class="btn sec" data-pick="">Annuler</button>`;
+  if(u)return `<button class="btn sec" data-pick="">← Tous les conducteurs</button><h2 style="margin-top:12px">${esc(u.name)}</h2><p class="mut">${esc(u.email)}</p>`+dayBar()+dupTool(u)+depsHTML(u.uid,u.name,true);
+  const busy=new Set(trips.filter(t=>!fin(t)).map(t=>t.driverUid));
+  return dayBar()+`<div class="row"><button class="btn" data-newdrv="1">+ Nouveau conducteur</button><button class="btn" data-adddep="1">+ Ajouter un départ</button></div><div style="height:12px"></div>`
+   +(dr.map(x=>{const nd=deps.filter(d=>d.driverUid===x.uid&&inDay(d)).length,b=busy.has(x.uid);
+     return `<button class="rowb" data-pick="${x.uid}"><span><b>${esc(x.name)}</b><br><span class="mut">${nd} départ${nd>1?"s":""} programmé${nd>1?"s":""}</span></span><span class="${b?"ok":"mut"}">${b?"● en navette":"libre"} ›</span></button>`}).join("")||`<p class="mut">Aucun conducteur. Appuyez sur « Nouveau conducteur ».</p>`)}
 function teamHTML(){
-  return `<div class="card"><h2>Paramètres communs</h2>${[["between","Trajet CGO → spot et spot → spot (min)"],["back","Trajet spot → CGO (min)"],["tot1","Durée de la dernière navette, 1 spot (min)"],["tot2","Durée de la dernière navette, 2 spots (min)"],["alertMin","Alerte avant chaque départ (min, 0 = off)"]].map(([k,l])=>`<label>${l}</label><input type="number" data-cfg="${k}" value="${CFG[k]}">`).join("")}
-  <label>Destinations (séparées par des virgules)</label><input data-cfg="dest" value="${esc(CFG.dest)}"></div>
-  <div class="card"><h2>Créer un compte</h2><label>Nom</label><input id="cn"><label>E-mail</label><input id="ce" type="email"><label>Mot de passe (6 caractères min.)</label><input id="cp"><label>Rôle</label><select id="cr"><option value="driver">Conducteur</option><option value="staff">Staff</option></select>
+  return `<div class="card"><h2>Créer un compte</h2><label>Nom</label><input id="cn"><label>E-mail</label><input id="ce" type="email"><label>Mot de passe (6 caractères min.)</label><input id="cp"><label>Rôle</label><select id="cr"><option value="driver">Conducteur</option><option value="staff">Staff</option></select>
   <button class="btn" id="mk">Créer le compte</button><p class="mut" id="mkm">${esc(msg)}</p></div>
-  <div class="card"><h2>Équipe</h2>${users.map(u=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed var(--bd)"><div>${esc(u.name)}<br><span class="mut">${esc(u.email)} · ${u.role==="staff"?"staff":"conducteur"}</span></div>${u.uid===U.uid||u.email===STAFF?"":`<button class="btn sec" style="width:auto;margin:0" data-udel="${u.uid}">Supprimer</button>`}</div>`).join("")||"<span class='mut'>Aucun compte</span>"}</div>`}
+  <div class="card"><h2>Équipe</h2>${users.map(u=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed var(--bd)"><div>${esc(u.name)}<br><span class="mut">${esc(u.email)} · ${u.role==="staff"?"staff":"conducteur"}</span></div>${u.uid===U.uid||u.email===STAFF?"":`<button class="btn sec" style="width:auto;margin:0" data-udel="${u.uid}">Supprimer</button>`}</div>`).join("")||"<span class='mut'>Aucun compte</span>"}</div>
+  <div class="card"><h2>Journées de l'événement</h2>
+  ${days().map((x,i)=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed var(--bd)"><span><b>${esc(x.l)}</b><br><span class="mut">${fmtDay(x.d)}</span></span><button class="btn sec" style="width:auto;margin:0" data-xday="${i}">Supprimer</button></div>`).join("")||`<span class="mut">Aucune journée : les départs valent pour tous les jours.</span>`}
+  <label>Date</label><input type="date" id="nd"><label>Nom (ex. Essais jeudi, Course samedi)</label><input id="nl">
+  <button class="btn" id="addday">Ajouter la journée</button></div>
+  <div class="card"><h2>Paramètres communs</h2>${[["between","Trajet CGO → spot et spot → spot (min)"],["back","Trajet spot → CGO (min)"],["tot1","Durée de la dernière navette, 1 spot (min)"],["tot2","Durée de la dernière navette, 2 spots (min)"],["alertMin","Alerte avant chaque départ (min, 0 = off)"]].map(([k,l])=>`<label>${l}</label><input type="number" data-cfg="${k}" value="${CFG[k]}">`).join("")}
+  <label>Destinations (séparées par des virgules)</label><input data-cfg="dest" value="${esc(CFG.dest)}"></div>`}
 function loginHTML(){return `<div class="card"><h2>Connexion</h2><label>E-mail</label><input id="le" type="email" autocomplete="username"><label>Mot de passe</label><input id="lp" type="password" autocomplete="current-password"><button class="btn" id="go">Se connecter</button><p class="warn" id="lm">${esc(msg)}</p></div>`}
 
 const go=()=>{if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();pending=false;render()};
-let rday="all";
+let rday="all",openDep=null,addMode=false,curDay="";
 function recapHTML(){
   const days=[...new Set(trips.map(t=>t.day))],L=trips.filter(t=>rday==="all"||t.day===rday),F=L.filter(fin);
   const avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):null,mn=v=>v==null?"—":v+" min";
@@ -154,12 +177,12 @@ function recapHTML(){
   ${rday==="all"?`<div class="card"><h2>Par journée</h2>${tb(grp(t=>t.day),a=>`<td>${a.length} navette${a.length>1?"s":""}</td><td>${mn(dd(a))}</td>`)}</div>`:""}`}
 function render(){
   const a=document.activeElement;if(a&&a.matches&&a.matches("input,select")){pending=true;return}
-  const nav=$("#nav");$("#out").hidden=!U||!!U.bad;$("#who").textContent=(U&&!U.bad?U.name+(U.staff?" (staff)":""):"")+(navigator.onLine?"":" · hors ligne");
+  ensureDay();const nav=$("#nav");$("#out").hidden=!U||!!U.bad;$("#who").textContent=(U&&!U.bad?U.name+(U.staff?" (staff)":""):"")+(navigator.onLine?"":" · hors ligne");
   if(!U){nav.innerHTML="";M.innerHTML=loginHTML();return}
   if(U.bad){nav.innerHTML="";M.innerHTML=`<div class="card warn">Compte non configuré. Contactez le staff.</div>`;return}
-  const tabs=U.staff?[["live","Direct"],["sdeps","Départs"],["recap","Récap"],["team","Équipe"]]:[["home","Navette"],["mydeps","Mes départs"],["hist","Historique"]];
+  const tabs=U.staff?[["shome","Accueil"],["live","Direct"],["recap","Récap"],["team","Équipe"]]:[["home","Navette"],["mydeps","Mes départs"],["hist","Historique"]];
   nav.innerHTML=tabs.map(([k,l])=>`<button data-tab="${k}" class="${tab===k?"on":""}">${l}</button>`).join("");
-  M.innerHTML={home:homeHTML,mydeps:()=>depsHTML(U.uid,U.name),hist:()=>histHTML(trips),live:liveHTML,sdeps:staffDeps,recap:recapHTML,team:teamHTML}[tab]();tick();syncAwake()}
+  M.innerHTML={home:homeHTML,mydeps:()=>dayBar()+depsHTML(U.uid,U.name),hist:()=>histHTML(trips),shome:shomeHTML,live:liveHTML,recap:recapHTML,team:teamHTML}[tab]();tick();syncAwake()}
 M.addEventListener("focusout",()=>{if(pending){pending=false;setTimeout(render,80)}});
 
 let ac=null,wl=null,aw=null,busy=false;const alerted=new Set();
@@ -169,7 +192,7 @@ function alertNow(ti,body){const o=$("#al");if(o)o.remove();const a=document.cre
 function fire(key,diff,ti,body){if(diff<=0||diff>CFG.alertMin||alerted.has(key))return;alerted.add(key);alertNow(ti+" dans "+Math.ceil(diff)+" min",body)}
 function checkAlerts(){if(!U||U.staff||!(CFG.alertMin>0))return;const d=new Date(),now=d.getHours()*60+d.getMinutes()+d.getSeconds()/60,t=trips.find(x=>!fin(x));
   if(t){const nx=nextOf(t),P=t.plan||{},tg=nx==="dep1"?P.dep1:nx==="dep2"?P.dep2:null;if(tg!=null)fire(t.id+nx+tg,tg-now,"Départ du spot",t.spots[nx==="dep1"?0:1]+" – départ prévu à "+fmt(tg))}
-  else deps.forEach(x=>{if(!x.t||spotsOf(x).length!==x.k||trips.find(y=>y.n===x.n&&y.slot===x.t&&y.day===today()&&fin(y)))return;fire("c"+today()+x.t,toMin(x.t)-now,"Navette n°"+x.n+" – départ de CGO","Départ prévu à "+x.t)})}
+  else deps.forEach(x=>{if(!x.t||spotsOf(x).length!==x.k||(x.day&&x.day!==isoToday())||trips.find(y=>y.n===x.n&&y.slot===x.t&&y.day===today()&&fin(y)))return;fire("c"+today()+x.t,toMin(x.t)-now,"Navette n°"+x.n+" – départ de CGO","Départ prévu à "+x.t)})}
 function tick(){checkAlerts();const c=$("#cd");if(!c)return;const d=new Date(),df=+c.dataset.t-(d.getHours()*60+d.getMinutes()+d.getSeconds()/60),a=Math.abs(df),m=Math.floor(a);
   c.innerHTML=df>=0?`Départ dans ${m}:${p2(Math.floor((a-m)*60))}`:`<span class="warn">Retard ${m}:${p2(Math.floor((a-m)*60))}</span>`}
 function syncAwake(){try{if(!navigator.wakeLock||!U||U.staff)return;if(trips.find(t=>!fin(t))){if(!aw&&!busy){busy=true;navigator.wakeLock.request("screen").then(l=>{aw=l;busy=false;l.addEventListener("release",()=>aw=null)}).catch(()=>busy=false)}}else if(aw){aw.release();aw=null}}catch(e){}}
@@ -189,24 +212,35 @@ onAuthStateChanged(auth,async u=>{unsub.forEach(f=>f());unsub=[];deps=[];trips=[
   if(!p){try{p=JSON.parse(localStorage.getItem("cgo_p_"+u.uid)||"null")}catch(e){}}
   const staff=u.email===STAFF||(p&&p.role==="staff");
   if(!p&&!staff){U={bad:true};render();return}
-  U={uid:u.uid,email:u.email,name:(p&&p.name)||"Staff",staff};tab=staff?"live":"home";listen();render()});
+  U={uid:u.uid,email:u.email,name:(p&&p.name)||"Staff",staff};tab=staff?"shome":"home";listen();render()});
 
 $("#out").onclick=()=>signOut(auth);
-$("#nav").onclick=e=>{const b=e.target.closest("button");if(b){tab=b.dataset.tab;openId=null;render()}};
+$("#nav").onclick=e=>{const b=e.target.closest("button");if(b){tab=b.dataset.tab;openId=null;selDrv="";addMode=false;openDep=null;render()}};
 M.onclick=async e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
   if(b.id==="go"){msg="";try{await signInWithEmailAndPassword(auth,$("#le").value.trim(),$("#lp").value)}catch(x){msg="E-mail ou mot de passe incorrect.";render()}return}
   if(b.id==="mk"){const n=$("#cn").value.trim(),em=$("#ce").value.trim(),pw=$("#cp").value,ro=$("#cr").value;if(!n||!em||pw.length<6){msg="Renseignez nom, e-mail et mot de passe (6 min.).";render();return}
     b.disabled=true;try{const sa=initializeApp(FC,"sec"+Date.now()),a2=getAuth(sa);let c;
       try{c=await createUserWithEmailAndPassword(a2,em,pw)}catch(x){if(x.code==="auth/email-already-in-use")c=await signInWithEmailAndPassword(a2,em,pw);else throw x}
       await setDoc(doc(db,"users",c.user.uid),{name:n,email:em,role:ro});await signOut(a2);msg="Compte créé pour "+n+".";}catch(x){msg=/invalid-credential|wrong-password/.test(x.code||"")?"Cet e-mail existe déjà avec un autre mot de passe : saisissez son ancien mot de passe.":"Échec : "+(x.code||x.message)}render();return}
+  if(d.day){curDay=d.day;render();return}
+  if(d.dup){const tg=$("#dupd").value,src=deps.filter(x=>x.driverUid===d.dup&&x.day===curDay);
+    if(!src.length){alert("Aucun départ à copier pour cette journée.");return}
+    if(confirm("Copier "+src.length+" départ(s) vers la journée choisie ?"))src.forEach(x=>{const{id,...r}=x;setDoc(doc(collection(db,"departures")),{...r,day:tg})});return}
+  if(b.id==="addday"){const dt=$("#nd").value,l=$("#nl").value.trim();if(!dt||!l)return;
+    setDoc(doc(db,"config","main"),{days:[...days().filter(x=>x.d!==dt),{d:dt,l}].sort((p,q)=>p.d.localeCompare(q.d))},{merge:true});return}
+  if(d.xday!=null){setDoc(doc(db,"config","main"),{days:days().filter((x,i)=>i!==+d.xday)},{merge:true});return}
   if(d.udel){const u=users.find(x=>x.uid===d.udel);if(u&&confirm("Supprimer le compte de "+u.name+" ? Il n'aura plus accès à l'appli et ses départs programmés seront effacés. Son historique de navettes est conservé.")){deps.filter(x=>x.driverUid===u.uid).forEach(x=>deleteDoc(doc(db,"departures",x.id)));deleteDoc(doc(db,"users",u.uid))}return}
+  if(d.pick!=null){selDrv=d.pick;openDep=null;if(addMode&&d.pick){const u=users.find(x=>x.uid===d.pick);if(u)newDep(u.uid,u.name)}addMode=false;render();return}
+  if(d.adddep){addMode=true;render();return}
+  if(d.newdrv){tab="team";render();M.scrollTop=0;return}
+  if(d.dopen!=null){openDep=d.dopen||null;render();return}
   if(d.open!=null){openId=d.open||null;render();return}
   if(d.launch){const x=deps.find(y=>y.id===d.launch),sp=spotsOf(x);const r=doc(collection(db,"trips"));setDoc(r,{driverUid:x.driverUid,driverName:x.driverName||U.name,n:x.n,slot:x.t,type:sp.length,spots:sp,total:totalFor(x),ev:{},plan:{},end:null,endOv:null,day:today(),createdAt:Date.now()});return}
   if(d.step){const t=T(d.tid),w=$("#when").value;rec(t,d.step,w?toMin(w):nowM());render();return}
   if(d.undo){const t=T(d.undo),ks=stepsOf(t).filter(k=>t.ev[k]!=null),k=ks.pop();if(k){const ev={...t.ev};delete ev[k];t.ev=ev;t.plan={...(t.plan||{})};if(k==="arr1")t.plan={};if(k==="arr2")delete t.plan.dep2;if(k==="dep")t.end=null;push(t);render()}return}
   if(d.del){if(confirm("Supprimer cette navette ?")){deleteDoc(doc(db,"trips",d.del));openId=null}return}
   if(d.big){const[s,p]=d.big.split("|");showBig(decodeURIComponent(s),+p);return}
-  if(d.dadd){const[uid,nm]=d.dadd.split("|"),L=deps.filter(x=>x.driverUid===uid);setDoc(doc(collection(db,"departures")),{driverUid:uid,driverName:nm,n:L.length?Math.max(...L.map(x=>+x.n||0))+1:1,t:"",k:1,s1:"",s2:""});return}
+  if(d.dadd){const[uid,nm]=d.dadd.split("|");newDep(uid,nm);render();return}
   if(d.ddel){deleteDoc(doc(db,"departures",d.ddel));return}
   if(d.k){const x=deps.find(y=>y.id===d.did);updateDoc(doc(db,"departures",d.did),d.k==="1"?{k:1,s2:""}:{k:2});return}
   if(d.s){const x=deps.find(y=>y.id===d.did),o=d.s==="s1"?"s2":"s1",v=x[d.s]===d.v?"":d.v,pt={[d.s]:v};if(v&&x[o]===v)pt[o]="";updateDoc(doc(db,"departures",d.did),pt)}};
